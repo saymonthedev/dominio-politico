@@ -20,6 +20,7 @@ export * from "./fiction";
 export * from "./family";
 export * from "./gender";
 export * from "./finance";
+export * from "./forca";
 export * from "./gabinete";
 export * from "./geo";
 export * from "./housing";

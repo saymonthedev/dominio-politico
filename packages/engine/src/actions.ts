@@ -1,6 +1,6 @@
 import { checkAchievements } from "./achievements";
 import { LIFE_ACTIONS } from "./actions-life";
-import { chamberOf, isImpeachment, PLENARIO_ACTIONS, votableBills } from "./plenario";
+import { chamberOf, executiveMandate, isImpeachment, openImpeachmentOf, PLENARIO_ACTIONS, vacateExecutive, votableBills } from "./plenario";
 import { CABINET_ACTIONS } from "./secretariado";
 import { BETWEEN_ACTIONS, countConselho, leaveForCandidacy } from "./entre-eleicoes";
 import { missionProgress } from "./missoes";
@@ -35,7 +35,8 @@ import {
 import { CRIMES, type IllicitKind } from "./crimes";
 import { worldPriceLevel } from "./finance";
 import { checkEligibility, emptyCampaign, ensureRace, geoName, tallyMajoritarian, ufOfGeo } from "./elections";
-import { canonicalGeo, capitalId, isMunicipality, UF_BY_CODE, UF_CODES } from "./geo";
+import { canonicalGeo, capitalId, isMunicipality, ufOfMunicipality, UF_BY_CODE, UF_CODES } from "./geo";
+import { cityName } from "./cities";
 import { POLICY_CATALOG, startPolicy } from "./government";
 import { AXES, AXIS_INFO, clampAxis, ideologyAffinity, type Axis } from "./ideology";
 import { moderateText } from "./news/moderation";
@@ -82,6 +83,8 @@ export interface ActionParam {
     | "person"
     | "uf"
     | "uf_br"
+    | "city"
+    | "city_move"
     | "axis"
     | "choice"
     | "text"
@@ -169,6 +172,10 @@ export interface ActionDef {
 
 const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const fmtMoney = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
+
+/** Emendas por ano de cada mandato parlamentar (sugestão do jogador Rian Andrade). */
+const EMENDA_COTA: Partial<Record<OfficeCode, number>> = { DEP_FEDERAL: 8, SENADOR: 8, DEP_ESTADUAL: 6, VEREADOR: 4 };
+const emendaKey = (date: string) => `emendas_${date.slice(0, 4)}`;
 
 /** Valor de referência (R$ de 2026) corrigido para o nível de preços do dia. */
 export function scaledAmount(ctx: Ctx, base: number): number {
@@ -1234,26 +1241,41 @@ export const ACTIONS: ActionDef[] = [
     category: "MANDATO",
     energy: 15,
     params: [
+      { name: "kind", label: "Tipo", type: "choice", options: [{ value: "PL", label: "Projeto de lei" }, { value: "PEC", label: "PEC (emenda à Constituição: só deputados federais e senadores; 3/5 para aprovar)" }] },
       { name: "axis", label: "Tema", type: "axis", options: axisOptions() },
       { name: "side", label: "O que o projeto defende", type: "choice", options: sideOptions() },
+      { name: "ementa", label: "Ementa: o que o projeto propõe, com suas palavras (opcional)", type: "text", optional: true },
     ],
     available: (_c, p) => (p.office_code && OFFICES[p.office_code].system === "PROPORCIONAL" || p.office_code === "SENADOR" ? null : "Disponível para parlamentares."),
     run: ({ ctx, p, st, params, dr }) => {
       const axis = params.axis as Axis;
       const side = Number(params.side) >= 0 ? 1 : -1;
+      // sugestão do jogador Pietro Brasil: o texto do projeto e a PEC
+      const pec = params.kind === "PEC";
+      if (pec && p.office_code !== "DEP_FEDERAL" && p.office_code !== "SENADOR") return { ok: false, message: "PEC só na Câmara dos Deputados ou no Senado." };
+      if (pec && st.political_capital < 15) return { ok: false, message: "Uma PEC precisa de 15 de capital político (as assinaturas dos colegas)." };
+      const raw = (params.ementa ?? "").trim().replace(/\s+/g, " ");
+      if (raw) {
+        const mod = moderateText(raw, { minLength: 10, maxLength: 160 });
+        if (!mod.ok) return { ok: false, message: `Ementa recusada: ${mod.reason}` };
+      }
+      if (pec) st.political_capital = clamp(st.political_capital - 15);
       const f = dr("apresentar_projeto");
       const segs = [...ctx.t.voter_segments.values()].filter((s) => s.uf === p.uf);
       const median = segs.reduce((s, sg) => s + sg.ideology[axis] * sg.weight, 0);
       const aligned = Math.sign(median) === side;
       p.reputation = clamp(p.reputation + (aligned ? 2 : 0.5) * f);
       addReach(st, p.uf, 0.01 * f);
-      if (p.office_code === "DEP_FEDERAL") {
+      // o projeto vai a voto no plenário da própria Casa (câmara municipal, assembleia, Câmara ou Senado)
+      const chamber = chamberOf(p);
+      if (chamber) {
+        const subject = raw || `${side > 0 ? AXIS_INFO[axis].pos : AXIS_INFO[axis].neg} (${AXIS_INFO[axis].label.toLowerCase()})`;
         ctx.save("bills", {
           id: ctx.id("bill", p.id),
           world_id: ctx.world.id,
-          chamber: "CAMARA",
-          title: `PL de ${p.name}: ${side > 0 ? AXIS_INFO[axis].pos : AXIS_INFO[axis].neg} (${AXIS_INFO[axis].label.toLowerCase()})`,
-          summary: "Projeto apresentado pelo seu gabinete.",
+          chamber,
+          title: `${pec ? "PEC" : "PL"} de ${p.name}: ${subject}`,
+          summary: raw ? `Ementa escrita pelo autor: ${raw}` : "Projeto apresentado pelo seu gabinete.",
           axis,
           direction: side,
           author_party_id: p.party_id,
@@ -1267,8 +1289,8 @@ export const ACTIONS: ActionDef[] = [
         });
       }
       // o projeto entra no gabinete e anda por comissão, plenário e sanção (cada etapa vira acontecimento)
-      const title = `${side > 0 ? AXIS_INFO[axis].pos : AXIS_INFO[axis].neg} (${AXIS_INFO[axis].label.toLowerCase()})`.replace(/^./, (x) => x.toUpperCase());
-      const prop = newProposal(ctx, p, st, { tpl: `proprio_${axis}_${side}`, title: `Projeto de lei: ${title}`, kind: "PROJETO", from: "Seu gabinete", segment: "classe_media", impact: aligned ? 3 : 1.5, difficulty: aligned ? 0.45 : 0.6 }, "PROTOCOLADA", 20);
+      const title = (raw || `${side > 0 ? AXIS_INFO[axis].pos : AXIS_INFO[axis].neg} (${AXIS_INFO[axis].label.toLowerCase()})`).replace(/^./, (x) => x.toUpperCase());
+      const prop = newProposal(ctx, p, st, { tpl: `proprio_${axis}_${side}`, title: `${pec ? "PEC" : "Projeto de lei"}: ${title}`, kind: "PROJETO", from: "Seu gabinete", segment: "classe_media", impact: aligned ? 3 : 1.5, difficulty: aligned ? 0.45 : 0.6 }, "PROTOCOLADA", 20);
       scheduleStory(st, "gab_comissao", prop.next!, { pid: prop.id });
       bumpApproval(p, st, ctx.date, aligned ? 0.6 : -0.3, `Apresentou projeto: ${title.toLowerCase()}`);
       return { ok: true, message: aligned ? "Projeto bem recebido na sua base. Agora ele vai para a comissão." : "Projeto apresentado; sua base ficou dividida. Ele segue para a comissão." };
@@ -1276,18 +1298,38 @@ export const ACTIONS: ActionDef[] = [
   },
   {
     id: "destinar_emenda",
-    label: "Destinar emenda para sua base",
-    description: "Recursos para obras locais. Fortalece seu nome na região.",
+    label: "Destinar emenda para uma cidade",
+    description: "Recursos para obras numa cidade da sua base. A prefeitura agradece e seu nome se fortalece na região. Cada mandato tem uma cota de emendas por ano (sugestão do jogador Rian Andrade).",
     category: "MANDATO",
     energy: 10,
-    available: (_c, p, st) => (!p.office_code || !["DEP_FEDERAL", "DEP_ESTADUAL", "SENADOR", "VEREADOR"].includes(p.office_code) ? "Disponível para parlamentares." : st.political_capital < 5 ? "Capital político insuficiente." : null),
-    run: ({ ctx, p, st, dr }) => {
-      const f = dr("emenda");
+    params: [{ name: "city", label: "Cidade", type: "city" }],
+    available: (ctx, p, st) => {
+      const quota = p.office_code ? EMENDA_COTA[p.office_code] : undefined;
+      if (!quota) return "Disponível para parlamentares.";
+      if (st.political_capital < 5) return "Capital político insuficiente.";
+      const used = Number(st.story?.flags?.[emendaKey(ctx.date)] ?? 0);
+      if (used >= quota) return `Você já destinou as ${quota} emendas de ${ctx.date.slice(0, 4)}. Novas emendas em janeiro.`;
+      return null;
+    },
+    run: ({ ctx, p, st, params, dr }) => {
+      const quota = EMENDA_COTA[p.office_code!]!;
+      const city = canonicalGeo(params.city ?? "");
+      // vereador: só a própria cidade; deputados e senadores: cidades do estado
+      const ok = p.office_code === "VEREADOR" ? city === p.office_geo : isMunicipality(city) && ufOfMunicipality(city) === (p.office_geo && p.office_geo.length === 2 ? p.office_geo : p.uf);
+      if (!ok) return { ok: false, message: p.office_code === "VEREADOR" ? "A emenda de vereador vai para a própria cidade." : "Escolha uma cidade do seu estado." };
+      const story = storyOf(st, p, ctx.date);
+      const used = Number(story.flags[emendaKey(ctx.date)] ?? 0) + 1;
+      story.flags[emendaKey(ctx.date)] = used;
+      const f = dr(`emenda:${city}`);
       st.political_capital = clamp(st.political_capital - 5);
       addReach(st, p.uf, 0.02 * f);
       p.reputation = clamp(p.reputation + 1.5 * f);
-      bumpApproval(p, st, ctx.date, 1.5 * f, "Emenda destinada para obras na base");
-      return { ok: true, message: "Emenda destinada. Prefeitos aliados agradecem." };
+      const name = cityName(ctx.s, city) ?? "a cidade";
+      bumpApproval(p, st, ctx.date, 1.5 * f, `Emenda destinada a ${name}`);
+      // em troca, a prefeitura (quem a ocupa no mundo) passa a ver você com bons olhos
+      const mayor = [...ctx.t.mandates.values()].find((m) => m.status === "ATIVO" && m.office_code === "PREFEITO" && m.geo === city);
+      if (mayor && mayor.person_id !== p.id) bumpRelationship(ctx, p.id, mayor.person_id, 6 * f);
+      return { ok: true, message: `Emenda destinada a ${name} (${used} de ${quota} em ${ctx.date.slice(0, 4)}). A prefeitura agradece e seu nome cresce na região.` };
     },
   },
   {
@@ -2140,6 +2182,78 @@ export const ACTIONS: ActionDef[] = [
     },
   },
   ...LIFE_ACTIONS,
+  // ------------------------------------------------------------------ RENÚNCIA E DOMICÍLIO (sugestões de 23/11)
+  {
+    id: "renunciar_mandato",
+    label: "Renunciar ao mandato",
+    confirm: "Você vai deixar o cargo antes do fim do mandato. Não dá para voltar atrás.",
+    description:
+      "Deixar o cargo. No Legislativo, o suplente assume a cadeira; no Executivo, o vice assume até o fim do mandato. Quem renuncia com um processo de impeachment aberto fica inelegível por 8 anos (Lei da Ficha Limpa). Sugestão do jogador Pietro Brasil.",
+    category: "MANDATO",
+    energy: 0,
+    available: (ctx, p) => (p.office_code && [...ctx.t.mandates.values()].some((m) => m.person_id === p.id && m.status === "ATIVO" && m.office_code === p.office_code) ? null : "Você não está no exercício de um mandato."),
+    run: ({ ctx, p, st }) => {
+      const office = p.office_code!;
+      const name = OFFICES[office].name.toLowerCase();
+      const exec = executiveMandate(ctx, p.id);
+      if (exec) {
+        const ineligible = !!openImpeachmentOf(ctx, p.id);
+        const vice = vacateExecutive(ctx, p, exec, ineligible);
+        bumpApproval(p, st, ctx.date, -2, "Renunciou ao mandato");
+        return {
+          ok: true,
+          message: `Você renunciou ao mandato de ${name}. ${vice.name}, o vice, assume até o fim do mandato.${ineligible ? " Como havia um impeachment aberto, você fica inelegível por 8 anos." : ""}`,
+        };
+      }
+      const m = [...ctx.t.mandates.values()].find((x) => x.person_id === p.id && x.status === "ATIVO" && x.office_code === office)!;
+      m.status = "ENCERRADO";
+      if (m.end_on > ctx.date) m.end_on = ctx.date;
+      ctx.save("mandates", m);
+      p.office_code = null;
+      p.office_geo = null;
+      if (p.stage === "MANDATO") p.stage = p.party_id ? "QUADRO" : "CIDADAO";
+      bumpApproval(p, st, ctx.date, -2, "Renunciou ao mandato");
+      return { ok: true, message: `Você renunciou ao mandato de ${name}. O suplente assume a cadeira nos próximos dias.` };
+    },
+  },
+  {
+    id: "transferir_domicilio",
+    label: "Transferir o domicílio eleitoral",
+    description:
+      "Levar o título para outra cidade do estado ou para outro estado, para disputar por lá. Custa a mudança, exige 1 ano desde a última transferência e o domicílio no prazo da eleição; no estado novo, seu nome recomeça quase do zero, mas a reputação fica. Sugestão do jogador João Vitor.",
+    category: "VIDA",
+    energy: 10,
+    params: [{ name: "city", label: "Para onde", type: "city_move" }],
+    available: (ctx, p, st) => {
+      if (p.office_code) return "Quem tem mandato representa o lugar em que foi eleito(a): transfira depois do mandato.";
+      if (p.stage === "PRE_CANDIDATO" || p.stage === "CANDIDATO") return "Em pré-candidatura ou campanha, não dá para mudar o domicílio.";
+      const c = st.story?.conselho;
+      if (c && (c.status === "CANDIDATO" || (c.status === "ELEITO" && c.until && c.until >= ctx.date))) return "Quem está no Conselho Tutelar (ou disputando) precisa morar na cidade.";
+      if (st.domicile_since > addDays(ctx.date, -365)) return `A última mudança de domicílio foi em ${formatDatePt(st.domicile_since)}; a próxima só depois de 1 ano.`;
+      return null;
+    },
+    run: ({ ctx, p, st, params }) => {
+      const city = canonicalGeo(params.city ?? "");
+      if (!isMunicipality(city) || (ctx.s.cities?.size && !ctx.s.cities.has(city))) return { ok: false, message: "Cidade inválida." };
+      if (city === p.municipality) return { ok: false, message: "Seu domicílio já é nessa cidade." };
+      const uf = ufOfMunicipality(city);
+      const other = uf !== p.uf;
+      const cost = scaledAmount(ctx, other ? 15_000 : 8_000);
+      if (st.money < cost) return { ok: false, message: `A mudança custa ${fmtMoney(cost)} e você tem ${fmtMoney(st.money)}.` };
+      const name = cityName(ctx.s, city) ?? "a nova cidade";
+      spend(ctx, p, st, cost, `Mudança de domicílio para ${name}`);
+      p.municipality = city;
+      p.uf = uf;
+      st.domicile_since = ctx.date;
+      // no estado novo, o nome recomeça quase do zero (a reputação geral fica)
+      if (other) st.reach[uf] = Math.max(st.reach[uf] ?? 0, 0.005);
+      const months = eraRules(Number(ctx.date.slice(0, 4))).domicileMonths;
+      return {
+        ok: true,
+        message: `Domicílio eleitoral transferido para ${name} (${uf}), por ${fmtMoney(cost)}. Para disputar por lá, o domicílio precisa ter ${months} meses na data da eleição.${other ? ` Seu nome ainda é pouco conhecido em ${UF_BY_CODE[uf]?.name ?? uf}: comece pela comunidade.` : ""}`,
+      };
+    },
+  },
   ...PLENARIO_ACTIONS,
   ...CABINET_ACTIONS,
   ...BETWEEN_ACTIONS,

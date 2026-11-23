@@ -1,4 +1,4 @@
-import { ENTRY_CULTURE_LABEL, spectrumLabel } from "@dp/engine";
+import { ENTRY_CULTURE_LABEL, partyStrengthIn, spectrumLabel, strengthLabel } from "@dp/engine";
 import { PartyMark } from "@/components/PartyMark";
 import { GameHeader, Pill } from "@/components/game/Page";
 import { MoreList } from "@/components/game/MoreList";
@@ -20,6 +20,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   let fits = partyFits(state, person, me.state);
   if (ordem === "bancada") fits = [...fits].sort((a, b) => (b.party.seats.camara ?? 0) - (a.party.seats.camara ?? 0));
   if (ordem === "chance") fits = [...fits].sort((a, b) => b.chance - a.chance);
+  // força de cada partido no estado do jogador (sugestão do jogador João Vitor)
+  const strength = partyStrengthIn(state, person.uf);
+  if (ordem === "estado") fits = [...fits].sort((a, b) => (strength.get(b.party.id)?.score ?? 0) - (strength.get(a.party.id)?.score ?? 0));
   const acts = actionsFor(state, me.person.id, ["BASE"]);
   const reason = (id: string) => acts.find((a) => a.id === id)?.reason ?? null;
   const askReason = reason("pedir_filiacao");
@@ -43,6 +46,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           {[
             ["afinidade", "Afinidade"],
             ["chance", "Chance de entrar"],
+            ["estado", `Força em ${person.uf}`],
             ["bancada", "Bancada"],
           ].map(([k, label]) => (
             <a key={k} role="tab" aria-selected={ordem === k} className={ordem === k ? "on" : ""} href={`?ordem=${k}`}>
@@ -100,6 +104,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   <span>governos</span>
                 </div>
               </div>
+              <p className="pcard__state">
+                <b>Em {person.uf}:</b> {strengthLabel(strength.get(p.id)) || "nenhum eleito no estado"}
+              </p>
               <div className="pcard__fit">
                 <div>
                   <span>Afinidade com você</span>

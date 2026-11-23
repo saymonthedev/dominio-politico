@@ -1343,6 +1343,8 @@ td.num, th.num { text-align: right; }
 .pcard__fit i { height: 6px; border-radius: 999px; background: var(--rebaixada); overflow: hidden; margin-bottom: 4px; }
 .pcard__fit em { display: block; height: 100%; background: var(--c); border-radius: 999px; }
 .pcard__culture { margin: 0; font-size: .8rem; color: var(--apagado); line-height: 1.5; }
+.pcard__state { margin: 10px 0 0; font-size: .8rem; line-height: 1.5; color: var(--apagado); }
+.pcard__state b { color: var(--tinta); }
 .pcard__actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .chips a { white-space: nowrap; padding: 8px 14px; border-radius: 999px; font-size: .84rem; font-weight: 600; text-decoration: none; color: var(--tinta); background: var(--cartao); border: 1px solid var(--linha); }

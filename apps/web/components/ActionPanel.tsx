@@ -10,6 +10,7 @@ import { DeltaChips, useGameAction } from "./game/ActionFx";
 const ACTION_ICON: Record<string, string> = {
   trabalhar: "briefcase", evento_local: "home", voluntariado: "users", artigo: "newspaper", reuniao_partidaria: "flag", conversar: "users",
   candidatar_conselho: "shield", renunciar_conselho: "logout", pedir_cargo_confianca: "briefcase", deixar_cargo_confianca: "logout",
+  renunciar_mandato: "logout", transferir_domicilio: "map",
   curso: "book", pedir_filiacao: "flag", responder_convite: "mail", desfiliar: "logout", militancia: "megaphone", aproximar_faccao: "sliders",
   contribuir_partido: "coins", pre_candidatura: "ballot", comicio: "megaphone", lancar_proposta: "file", mobilizacao_regional: "map",
   contratar_equipe: "briefcase", preparar_debate: "users", impulsionar_boato: "alert", votar_projeto: "ballot", apresentar_projeto: "file",
@@ -186,7 +187,7 @@ function ActionCard({ year, a }: { year: number; a: ActionView }) {
                 onChange={(v) => setPicked((cur) => ({ ...cur, [p.name]: v }))}
               />
             ) : (
-              <TextField key={p.name} name={`f_${p.name}`} label={p.label} optional={p.optional} inputMode={p.type === "number" ? "numeric" : undefined} maxLength={90} />
+              <TextField key={p.name} name={`f_${p.name}`} label={p.label} optional={p.optional} inputMode={p.type === "number" ? "numeric" : undefined} maxLength={p.name === "ementa" ? 160 : 90} />
             ),
           )}
           <div className="acard__formactions">

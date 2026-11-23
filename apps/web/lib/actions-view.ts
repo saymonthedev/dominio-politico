@@ -1,4 +1,5 @@
 import {
+  cityChoices,
   activeCandidacy,
   availableActions,
   canBeTargeted,
@@ -214,6 +215,14 @@ function actionViews(state: WorldState, personId: string, categories?: ActionCat
         const left = myParty?.campaign_fund?.left ?? 0;
         return [10, 25, 50, 100].map((pct) => ({ value: String(pct), label: `${pct === 100 ? "Tudo o que resta" : `${pct}% do que resta`} (${fmtMoney(Math.round((left * pct) / 100))})` }));
       }
+      case "city":
+        // emenda: o vereador manda para a própria cidade; deputados e senadores, para as do estado
+        return me.office_code === "VEREADOR" && me.office_geo
+          ? cityChoices(state, me.uf, { include: me.office_geo, limit: 0 })
+          : cityChoices(state, me.office_geo && me.office_geo.length === 2 ? me.office_geo : me.uf, { include: me.municipality });
+      case "city_move":
+        // mudança de domicílio: as maiores do estado e as capitais dos outros
+        return cityChoices(state, me.uf, { capitals: true }).filter((c) => c.value !== me.municipality);
       case "uf":
         return UF_CODES.map((u) => ({ value: u, label: `${u} — ${UF_BY_CODE[u].name}` }));
       case "uf_br":

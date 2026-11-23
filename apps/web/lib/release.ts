@@ -12,16 +12,15 @@ export interface Release {
 
 /** Com a assinatura ligada (chave do Mercado Pago na Vercel). */
 export const RELEASE: Release = {
-  id: "2026-11-20-entre-eleicoes",
-  date: "20 de novembro de 2026",
+  id: "2026-11-23-sugestoes",
+  date: "23 de novembro de 2026",
   title: "Atualização lançada",
-  lede: "Mais o que fazer entre uma eleição e outra, e a noite da eleição como um evento para todo o mundo compartilhado.",
+  lede: "Quatro sugestões de jogadores entraram no jogo. Obrigado a quem mandou!",
   items: [
-    { icon: "ballot", text: "Noite da eleição ao vivo: no mundo compartilhado, quando a rodada termina no dia da votação, o Painel mostra a hora em que a urna fecha e a contagem regressiva. Na virada, a apuração sai para todo mundo ao mesmo tempo." },
-    { icon: "shield", text: "Conselho Tutelar: eleição sem partido, de 4 em 4 anos. A Carreira mostra quando abrem as inscrições (de abril a julho); cada ação na comunidade até a votação ajuda. Quem vence tem 4 anos de mandato, com remuneração." },
-    { icon: "briefcase", text: "Cargo de confiança: quem é filiado e não tem mandato pode trabalhar como assessor(a) da bancada do partido na Câmara Municipal, na Assembleia ou na Câmara dos Deputados. Rende salário e espaço no partido." },
-    { icon: "info", text: "Para disputar uma eleição, é preciso deixar o conselho e o cargo de confiança: a pré-candidatura faz isso sozinha." },
-    { icon: "star", text: "Também chegaram as missões de início, o Criar rápido e o novo Convide amigos em Minha conta." },
+    { icon: "chart", text: "Força dos partidos no seu estado: em Partidos, cada legenda mostra governo, senadores, deputados, prefeituras e vereadores do estado, e dá para ordenar por isso (sugestão do João Vitor)." },
+    { icon: "coins", text: "Emendas com cota por ano e cidade escolhida: a prefeitura que recebe passa a ver você com bons olhos (sugestão do Rian Andrade)." },
+    { icon: "file", text: "Projeto de lei com a sua ementa, PEC para deputados federais e senadores, projeto votado no plenário da sua Casa e renúncia ao mandato (sugestões do Pietro Brasil)." },
+    { icon: "map", text: "Transferência de domicílio eleitoral para outra cidade ou estado, com custo e prazo antes da eleição (sugestão do João Vitor)." },
   ],
 };
 

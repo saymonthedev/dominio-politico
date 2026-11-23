@@ -475,7 +475,15 @@ function voteImpeachment(ctx: Ctx, bill: BillRow): void {
 }
 
 /** Afasta quem governa: o mandato acaba hoje, a pessoa fica inelegível por 8 anos e o vice assume. */
-function removeFromOffice(ctx: Ctx, target: PersonRow, m: MandateRow): PersonRow {
+/**
+ * Quem governa sai do cargo (impeachment ou renúncia) e o vice assume até o fim do mandato. No
+ * impeachment, e na renúncia com processo aberto (Lei da Ficha Limpa), fica inelegível por 8 anos.
+ */
+export function vacateExecutive(ctx: Ctx, target: PersonRow, m: MandateRow, ineligible: boolean): PersonRow {
+  return removeFromOffice(ctx, target, m, ineligible);
+}
+
+function removeFromOffice(ctx: Ctx, target: PersonRow, m: MandateRow, ineligible = true): PersonRow {
   const end = m.end_on;
   m.status = "ENCERRADO";
   m.end_on = ctx.date;
@@ -488,7 +496,7 @@ function removeFromOffice(ctx: Ctx, target: PersonRow, m: MandateRow): PersonRow
   ctx.save("persons", target);
   const st = ensureState(ctx, target);
   const until = addMonths(ctx.date, 96);
-  if (!st.ineligible_until || st.ineligible_until < until) st.ineligible_until = until;
+  if (ineligible && (!st.ineligible_until || st.ineligible_until < until)) st.ineligible_until = until;
   ctx.save("person_states", st);
   // o vice: alguém do partido de quem saiu (ou do partido mais forte do estado), com o mandato até o fim
   const uf = m.geo === "BR" ? "DF" : ufOfGeo(m.geo);
