@@ -12,13 +12,14 @@ import type { WorldRow } from "./types";
  * Tamanho da rodada: 2 meses de jogo de dia; 1 semana nas rodadas da madrugada (as que começam à
  * 0h, às 2h e às 4h). A rodada termina antes num marco do calendário eleitoral (prazo de
  * filiação, convenções, campanha, turnos), para ninguém viver um dia que o mundo ainda não
- * processou; durante a campanha, a rodada tem no máximo 15 dias, para as pesquisas e os debates
- * andarem a cada 2 horas.
+ * processou; durante a campanha, a rodada tem no máximo 30 dias (eram 15 até 23/11: sugestão do
+ * jogador Flávio Brito, para a campanha não se arrastar), e as pesquisas e os debates andam a
+ * cada virada.
  */
 export const ROUND_HOURS = 2;
 export const ROUND_DAY_DAYS = 60;
 export const ROUND_NIGHT_DAYS = 7;
-export const CAMPAIGN_ROUND_DAYS = 15;
+export const CAMPAIGN_ROUND_DAYS = 30;
 /** rodadas da madrugada: as que começam antes desta hora de Brasília */
 export const NIGHT_UNTIL = 6;
 /** marca gravada nos mundos compartilhados que usam as rodadas */

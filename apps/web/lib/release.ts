@@ -15,8 +15,9 @@ export const RELEASE: Release = {
   id: "2026-11-23-sugestoes",
   date: "23 de novembro de 2026",
   title: "Atualização lançada",
-  lede: "Quatro sugestões de jogadores entraram no jogo. Obrigado a quem mandou!",
+  lede: "Cinco sugestões de jogadores entraram no jogo. Obrigado a quem mandou!",
   items: [
+    { icon: "clock", text: "Campanha mais rápida no mundo compartilhado: na campanha, cada rodada agora tem até 30 dias de jogo, e não mais 15 (sugestão do Flávio Brito)." },
     { icon: "chart", text: "Força dos partidos no seu estado: em Partidos, cada legenda mostra governo, senadores, deputados, prefeituras e vereadores do estado, e dá para ordenar por isso (sugestão do João Vitor)." },
     { icon: "coins", text: "Emendas com cota por ano e cidade escolhida: a prefeitura que recebe passa a ver você com bons olhos (sugestão do Rian Andrade)." },
     { icon: "file", text: "Projeto de lei com a sua ementa, PEC para deputados federais e senadores, projeto votado no plenário da sua Casa e renúncia ao mandato (sugestões do Pietro Brasil)." },
@@ -33,7 +34,7 @@ export const RELEASE_BEFORE_PAYWALL: Release = {
   items: [
     { icon: "clock", text: "Cada rodada dura 2 horas e vira nas horas pares de Brasília. Nela você vive os seus dias no seu ritmo, no Painel: até 2 meses de jogo de dia, 1 semana nas rodadas da madrugada (0h, 2h e 4h)." },
     { icon: "zap", text: "Quando as 2 horas acabam, o mundo anda para todos até o fim da rodada. Quem não viveu os dias fica sem eles: se você só jogou janeiro, fevereiro passa sem você." },
-    { icon: "calendar", text: "Perto de um marco do calendário eleitoral (prazo de filiação, convenções, campanha, turnos) a rodada para na véspera, e na campanha cada rodada tem até 15 dias." },
+    { icon: "calendar", text: "Perto de um marco do calendário eleitoral (prazo de filiação, convenções, campanha, turnos) a rodada para na véspera, e na campanha cada rodada tem até 30 dias." },
     { icon: "user", text: "No mundo só seu (e no fictício) nada muda: você passa o tempo quando quiser, de 1 dia a 1 mês." },
   ],
 };
