@@ -3,6 +3,7 @@ import { LIFE_ACTIONS } from "./actions-life";
 import { chamberOf, executiveMandate, isImpeachment, openImpeachmentOf, PLENARIO_ACTIONS, vacateExecutive, votableBills } from "./plenario";
 import { CABINET_ACTIONS } from "./secretariado";
 import { BETWEEN_ACTIONS, countConselho, leaveForCandidacy } from "./entre-eleicoes";
+import { BUDGET_ACTIONS } from "./orcamento";
 import { missionProgress } from "./missoes";
 import { startBaseline, startProgress } from "./inicio";
 import { bumpApproval } from "./approval";
@@ -2257,6 +2258,7 @@ export const ACTIONS: ActionDef[] = [
   ...PLENARIO_ACTIONS,
   ...CABINET_ACTIONS,
   ...BETWEEN_ACTIONS,
+  ...BUDGET_ACTIONS,
   donateToCampaign(),
   socialPost(),
 ];

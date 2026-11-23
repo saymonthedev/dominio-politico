@@ -21,6 +21,7 @@ import { dailyPolicies, monthlyBills, monthlyFiscalStance } from "./government";
 import { dailyVotes, monthlyImpeachments } from "./plenario";
 import { monthlyCabinets } from "./secretariado";
 import { dailyBetween, monthlyBetween } from "./entre-eleicoes";
+import { monthlyBudgets } from "./orcamento";
 import { monthlyFinances, monthlyPartyFinances } from "./finance";
 import { monthlyApproval } from "./approval";
 import { energyRecovery } from "./wellbeing";
@@ -265,6 +266,7 @@ export function advanceDay(ctx: Ctx): void {
     step("pedidos de impeachment", d, () => monthlyImpeachments(ctx));
     step("secretariados", d, () => monthlyCabinets(ctx));
     step("conselho e cargos de confiança do mês", d, () => monthlyBetween(ctx));
+    step("orçamentos de quem governa", d, () => monthlyBudgets(ctx));
     step("finanças dos partidos", d, () => monthlyPartyFinances(ctx));
   }
   if (month(d) === 1 && day(d) === 2) step("renovação do ano", d, () => yearlyRenewal(ctx));

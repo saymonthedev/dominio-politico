@@ -36,6 +36,7 @@ export * from "./news/policy";
 export * from "./news/templates";
 export * from "./npc";
 export * from "./npclife";
+export * from "./orcamento";
 export * from "./parties";
 export * from "./partycampaign";
 export * from "./partyfounding";

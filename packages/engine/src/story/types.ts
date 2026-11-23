@@ -174,6 +174,11 @@ export interface StoryState {
   conselho?: import("../entre-eleicoes").ConselhoState | null;
   /** cargo de confiança na bancada do partido (entre-eleicoes.ts) */
   confianca?: import("../entre-eleicoes").ConfiancaState | null;
+  /** pasta no governo de um governante fictício e o convite em aberto (entre-eleicoes.ts) */
+  secretaria?: import("../entre-eleicoes").SecretariaState | null;
+  convite_secretaria?: import("../entre-eleicoes").SecretariaInvite | null;
+  /** orçamento de investimento do ano de quem governa (orcamento.ts) */
+  orcamento?: import("../orcamento").BudgetState | null;
   /** pedidos de apoio de candidaturas fictícias, à espera de resposta (apoio.ts) */
   apoio_pedidos?: Array<{ id: string; cand: string; from: string; on: ISODate; until: ISODate }>;
   /** candidaturas que já pediram apoio e foram recusadas (não pedem de novo) */

@@ -75,7 +75,9 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
   const top = parties.slice(0, 8);
   const others = parties.slice(8).reduce((s, p) => s + (p.seats.camara ?? 0), 0);
   const firstName = me.person.name.split(" ")[0];
-  const pendCount = todo.invites.length + todo.offers.length + todo.investigations + todo.partyRequests.length;
+  // convite de um governante fictício para uma pasta (sugestão do jogador Daniel Correa)
+  const govInvite = me.state.story?.convite_secretaria && me.state.story.convite_secretaria.until >= myDate ? me.state.story.convite_secretaria : null;
+  const pendCount = todo.invites.length + todo.offers.length + todo.investigations + todo.partyRequests.length + (govInvite ? 1 : 0);
   // com as travas de agora (dinheiro e energia mudam depois que o acontecimento chega)
   const g = genderOf(meNow);
   // entre eleições: Conselho Tutelar ou cargo de confiança
@@ -251,6 +253,20 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
           </Panel>
 
           <Panel className={pendCount ? undefined : "is-empty-m"} title="Pendências" icon="inbox" tone={pendCount ? "gold" : undefined} aside={pendCount ? <Pill tone="gold">{pendCount}</Pill> : undefined}>
+            {govInvite && (
+              <div className="pend">
+                <div className="pend__text">
+                  <b>Convite para a {govInvite.post}</b>
+                  <span>
+                    De {govInvite.byName} · responda até {fmtDate(govInvite.until)}
+                  </span>
+                </div>
+                <div className="pend__actions">
+                  <QuickAction year={year} action="responder_convite_secretaria" params={{ decision: "ACEITAR" }} label="Aceitar" tone="gold" icon="check" />
+                  <QuickAction year={year} action="responder_convite_secretaria" params={{ decision: "RECUSAR" }} label="Recusar" tone="ghost" />
+                </div>
+              </div>
+            )}
             {todo.invites.map((inv) => (
               <div key={inv.id} className="pend">
                 <div className="pend__text">

@@ -12,16 +12,18 @@ export interface Release {
 
 /** Com a assinatura ligada (chave do Mercado Pago na Vercel). */
 export const RELEASE: Release = {
-  id: "2026-11-23-sugestoes",
+  id: "2026-11-23-sugestoes-2",
   date: "23 de novembro de 2026",
   title: "Atualização lançada",
-  lede: "Cinco sugestões de jogadores entraram no jogo. Obrigado a quem mandou!",
+  lede: "Sete sugestões de jogadores entraram no jogo. Obrigado a quem mandou!",
   items: [
     { icon: "clock", text: "Campanha mais rápida no mundo compartilhado: na campanha, cada rodada agora tem até 30 dias de jogo, e não mais 15 (sugestão do Flávio Brito)." },
     { icon: "chart", text: "Força dos partidos no seu estado: em Partidos, cada legenda mostra governo, senadores, deputados, prefeituras e vereadores do estado, e dá para ordenar por isso (sugestão do João Vitor)." },
     { icon: "coins", text: "Emendas com cota por ano e cidade escolhida: a prefeitura que recebe passa a ver você com bons olhos (sugestão do Rian Andrade)." },
     { icon: "file", text: "Projeto de lei com a sua ementa, PEC para deputados federais e senadores, projeto votado no plenário da sua Casa e renúncia ao mandato (sugestões do Pietro Brasil)." },
     { icon: "map", text: "Transferência de domicílio eleitoral para outra cidade ou estado, com custo e prazo antes da eleição (sugestão do João Vitor)." },
+    { icon: "landmark", text: "Convite para o governo: prefeitos, governadores e presidentes do jogo podem chamar você para comandar uma secretaria ou um ministério; o convite chega em Pendências, no Painel (sugestão do Daniel Correa)." },
+    { icon: "coins", text: "Orçamento para quem governa: escolha onde investir a verba do ano (saúde, educação, obras...); passar do orçamento pesa na aprovação e o Tribunal de Contas pode rejeitar as contas (sugestão do Rian Andrade)." },
   ],
 };
 

@@ -301,6 +301,9 @@ export function impeachmentGrounds(ctx: Ctx, p: PersonRow, m: MandateRow): strin
   if (underInvestigation(ctx, p.id)) parts.push("investigação em andamento");
   if ((st?.scandal ?? 0) >= 30) parts.push("escândalos no governo");
   if (approval < 30) parts.push(`aprovação de ${approval}%`);
+  // contas rejeitadas pelo Tribunal de Contas nos últimos 12 meses (orcamento.ts)
+  const rejected = st?.story?.flags?.contas_rejeitadas;
+  if (typeof rejected === "number" && rejected >= Number(ctx.date.slice(0, 4)) - 1) parts.push("contas rejeitadas pelo Tribunal de Contas");
   return parts.length ? parts.join(", ") : null;
 }
 

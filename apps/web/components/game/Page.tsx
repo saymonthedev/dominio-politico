@@ -73,16 +73,20 @@ export function Kpi({ label, value, hint, tone, icon }: { label: React.ReactNode
   );
 }
 
-export function MeterRow({ label, value, max = 100, tone, hint, goal, unit }: { label: string; value: number; max?: number; tone?: "ok" | "bad" | "sim" | "gold"; hint?: string; goal?: number; unit?: string }) {
+export function MeterRow({ label, value, max = 100, tone, hint, goal, unit, display }: { label: string; value: number; max?: number; tone?: "ok" | "bad" | "sim" | "gold"; hint?: string; goal?: number; unit?: string; display?: string }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return (
     <div className="mrow">
       <div className="mrow__top">
         <span>{label}</span>
         <b className="mono">
-          {Math.round(value)}
-          {unit}
-          {goal ? <small> / {goal}</small> : null}
+          {display ?? (
+            <>
+              {Math.round(value)}
+              {unit}
+              {goal ? <small> / {goal}</small> : null}
+            </>
+          )}
         </b>
       </div>
       <div className={`mrow__bar${tone ? ` mrow__bar--${tone}` : ""}`}>

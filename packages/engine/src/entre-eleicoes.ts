@@ -1,6 +1,9 @@
 import type { ActionDef } from "./actions";
 import { formatDatePt, type ISODate } from "./calendar";
 import { cityName } from "./cities";
+import { genderOf, officeTitle } from "./gender";
+import { ideologyAffinity } from "./ideology";
+import { basePostNames } from "./secretariado";
 import type { Ctx } from "./state";
 import { storyOf } from "./story/state";
 import type { PersonRow, PersonStateRow } from "./types";
@@ -42,6 +45,25 @@ export interface ConfiancaState {
   since: ISODate;
 }
 
+export type SecretariaOffice = "PREFEITO" | "GOVERNADOR" | "PRESIDENTE";
+
+/** Pasta no governo de um governante fictício (sugestão do jogador Daniel Correa). */
+export interface SecretariaState {
+  /** quem nomeou (personagem fictício: pessoa real nunca age na história do jogador) */
+  by: string;
+  byName: string;
+  office: SecretariaOffice;
+  geo: string;
+  /** o mandato de quem nomeou: acabou o mandato, acabou a pasta */
+  mandate: string;
+  post: string;
+  since: ISODate;
+}
+
+export interface SecretariaInvite extends Omit<SecretariaState, "since"> {
+  until: ISODate;
+}
+
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Ano de eleição unificada do Conselho Tutelar (o seguinte ao da eleição presidencial). */
@@ -64,6 +86,8 @@ export const conselhoRegistration = (y: number) => ({ start: `${y}-04-01`, end: 
 
 /** Remuneração de referência (R$ de 2026), corrigida pelo nível de preços na hora de pagar. */
 const CONSELHO_PAY = 4_000;
+const SECRETARIA_PAY: Record<SecretariaOffice, number> = { PREFEITO: 14_000, GOVERNADOR: 22_000, PRESIDENTE: 46_000 };
+const SECRETARIA_ROLE: Record<SecretariaOffice, string> = { PREFEITO: "secretário(a) municipal", GOVERNADOR: "secretário(a) estadual", PRESIDENTE: "ministro(a)" };
 const CONFIANCA_PAY: Record<ConfiancaWhere, number> = { CAMARA_MUNICIPAL: 5_000, ASSEMBLEIA: 8_500, CAMARA: 12_000 };
 const CONFIANCA_HOUSE: Record<ConfiancaWhere, { office: string; house: (p: PersonRow, ctx: Ctx) => string }> = {
   CAMARA_MUNICIPAL: { office: "VEREADOR", house: (p, ctx) => `Câmara Municipal de ${cityName(ctx.s, p.municipality) ?? "sua cidade"}` },
@@ -77,6 +101,8 @@ export function conselhoServing(c: ConselhoState | null | undefined, date: ISODa
 
 /** O posto entre eleições que paga no mês: Conselho Tutelar (em exercício) ou cargo de confiança. */
 export function betweenJob(st: Pick<PersonStateRow, "story">, date: ISODate): { label: string; ref: number } | null {
+  const sec = st.story?.secretaria;
+  if (sec) return { label: `Salário de ${SECRETARIA_ROLE[sec.office]} (${sec.post})`, ref: SECRETARIA_PAY[sec.office] };
   const c = st.story?.conselho;
   if (conselhoServing(c, date)) return { label: "Remuneração de conselheiro(a) tutelar", ref: CONSELHO_PAY };
   const k = st.story?.confianca;
@@ -86,6 +112,8 @@ export function betweenJob(st: Pick<PersonStateRow, "story">, date: ISODate): { 
 
 /** O posto de quem está entre eleições, para os cabeçalhos ("conselheiro(a) tutelar"). */
 export function betweenTitle(st: Pick<PersonStateRow, "story">, date: ISODate): string | null {
+  const sec = st.story?.secretaria;
+  if (sec) return `à frente da pasta: ${sec.post}`;
   if (conselhoServing(st.story?.conselho, date)) return "conselheiro(a) tutelar";
   return st.story?.confianca?.label ?? null;
 }
@@ -109,6 +137,10 @@ export function leaveForCandidacy(ctx: Ctx, p: PersonRow, st: PersonStateRow): s
     notes.push(`Você deixou o cargo de ${story.confianca.label} para disputar (desincompatibilização).`);
     story.confianca = null;
   }
+  if (story.secretaria) {
+    notes.push(`Você deixou a ${story.secretaria.post} para disputar (desincompatibilização).`);
+    story.secretaria = null;
+  }
   return notes.length ? notes.join(" ") : null;
 }
 
@@ -126,6 +158,7 @@ export const BETWEEN_ACTIONS: ActionDef[] = [
       const y = Number(ctx.date.slice(0, 4));
       const c = st.story?.conselho;
       if (conselhoServing(c, ctx.date)) return "Você já é conselheiro(a) tutelar.";
+      if (st.story?.secretaria) return "Quem comanda uma pasta no governo precisa deixá-la antes.";
       if (c?.status === "CANDIDATO") return `Candidatura registrada: a votação é em ${formatDatePt(conselhoVoteDate(c.year))}.`;
       if (p.office_code) return "Quem tem mandato não pode ser conselheiro(a) tutelar.";
       if (p.stage === "PRE_CANDIDATO" || p.stage === "CANDIDATO") return "Quem disputa outra eleição não pode concorrer ao conselho.";
@@ -185,6 +218,7 @@ export const BETWEEN_ACTIONS: ActionDef[] = [
       if (!p.party_id) return "Requer filiação.";
       if (p.office_code) return "Quem tem mandato não ocupa cargo de confiança.";
       if (st.story?.confianca) return `Você já é ${st.story.confianca.label}.`;
+      if (st.story?.secretaria) return "Quem comanda uma pasta no governo não acumula cargo de confiança.";
       if (conselhoServing(st.story?.conselho, ctx.date)) return "Conselheiro(a) tutelar não acumula cargo de confiança.";
       if (p.stage === "PRE_CANDIDATO" || p.stage === "CANDIDATO") return "Em pré-candidatura ou campanha, não dá para assumir cargo de confiança.";
       const last = st.story?.flags?.confianca_tentativa;
@@ -214,6 +248,45 @@ export const BETWEEN_ACTIONS: ActionDef[] = [
       const label = `assessor(a) da bancada do ${party.acronym} na ${house}`;
       story.confianca = { where, party: party.id, label, since: ctx.date };
       return { ok: true, message: `Você agora é ${label}. A profissão fica em licença; o salário entra no fechamento do mês.` };
+    },
+  },
+  {
+    id: "responder_convite_secretaria",
+    label: "Responder ao convite para o governo",
+    description: "Aceitar ou recusar o convite de quem governa para comandar uma pasta (sugestão do jogador Daniel Correa).",
+    category: "BASE",
+    energy: 0,
+    params: [{ name: "decision", label: "Decisão", type: "choice", options: [{ value: "ACEITAR", label: "Aceitar" }, { value: "RECUSAR", label: "Recusar" }] }],
+    available: (ctx, _p, st) => {
+      const inv = st.story?.convite_secretaria;
+      return inv && inv.until >= ctx.date ? null : "Nenhum convite para o governo em aberto.";
+    },
+    run: ({ ctx, p, st, params }) => {
+      const story = storyOf(st, p, ctx.date);
+      const inv = story.convite_secretaria!;
+      story.convite_secretaria = null;
+      if (params.decision !== "ACEITAR") return { ok: true, message: `Você recusou o convite para a ${inv.post}.` };
+      if (p.office_code) return { ok: false, message: "Quem tem mandato não assume pasta neste jogo: o convite caiu." };
+      if (ctx.t.mandates.get(inv.mandate)?.status !== "ATIVO") return { ok: true, message: `O mandato de ${inv.byName} acabou antes da posse: o convite caiu.` };
+      const left = story.confianca ? ` Você deixou o cargo de ${story.confianca.label}.` : "";
+      story.confianca = null;
+      story.secretaria = { by: inv.by, byName: inv.byName, office: inv.office, geo: inv.geo, mandate: inv.mandate, post: inv.post, since: ctx.date };
+      p.reputation = Math.min(100, p.reputation + 1);
+      return { ok: true, message: `Você tomou posse na ${inv.post}, no governo de ${inv.byName}. A profissão fica em licença; o salário entra no fechamento do mês.${left}` };
+    },
+  },
+  {
+    id: "deixar_secretaria",
+    label: "Deixar a pasta no governo",
+    description: "Pedir para sair da secretaria (ou do ministério) e voltar à profissão.",
+    category: "BASE",
+    energy: 0,
+    available: (_ctx, _p, st) => (st.story?.secretaria ? null : "Você não comanda nenhuma pasta."),
+    run: ({ ctx, p, st }) => {
+      const story = storyOf(st, p, ctx.date);
+      const post = story.secretaria!.post;
+      story.secretaria = null;
+      return { ok: true, message: `Você deixou a ${post} e voltou à profissão.` };
     },
   },
   {
@@ -255,6 +328,16 @@ export function dailyBetween(ctx: Ctx): void {
     else if (c?.status === "ELEITO" && c.until && ctx.date > c.until) {
       c.status = "ENCERRADO";
       ctx.notify(p.id, "Fim do mandato no Conselho Tutelar", "Seus 4 anos de conselheiro(a) tutelar terminaram. A remuneração para e a profissão volta.", "/jogo/carreira");
+      ctx.save("person_states", st);
+    }
+    const sec = story.secretaria;
+    if (sec && (p.office_code || ctx.t.mandates.get(sec.mandate)?.status !== "ATIVO")) {
+      story.secretaria = null;
+      ctx.notify(p.id, "Fim da passagem pelo governo", p.office_code ? `Você deixou a ${sec.post} ao tomar posse no seu mandato.` : `Sua passagem pela ${sec.post} terminou com o fim do mandato de ${sec.byName}.`, "/jogo/carreira");
+      ctx.save("person_states", st);
+    }
+    if (story.convite_secretaria && story.convite_secretaria.until < ctx.date) {
+      story.convite_secretaria = null;
       ctx.save("person_states", st);
     }
     const k = story.confianca;
@@ -309,6 +392,58 @@ export function monthlyBetween(ctx: Ctx): void {
       ctx.save("persons", p);
       touched = true;
     }
+    if (st.story.secretaria) {
+      // no governo: prestígio, nome conhecido no estado e espaço no partido
+      p.reputation = Math.min(100, Math.round((p.reputation + 0.4) * 10) / 10);
+      p.visibility = Math.min(100, p.visibility + 1);
+      st.party_standing = Math.min(100, st.party_standing + 1);
+      st.reach[p.uf] = Math.min(1, (st.reach[p.uf] ?? 0) + 0.004);
+      ctx.save("persons", p);
+      touched = true;
+    } else if (inviteSecretaria(ctx, p, st)) touched = true;
     if (touched) ctx.save("person_states", st);
   }
+}
+
+const isRealPerson = (p: PersonRow) => p.kind === "REAL_ACTIVE_AT_SNAPSHOT" || p.kind === "REAL_HISTORICAL";
+
+/**
+ * Convite do mês: um governante fictício (prefeito da cidade, governador do estado ou presidente)
+ * chama para uma pasta quem tem nome e afinidade com ele. Pessoa real nunca convida (não age em
+ * história); jogador que governa monta o próprio secretariado. Devolve true se convidou.
+ */
+function inviteSecretaria(ctx: Ctx, p: PersonRow, st: PersonStateRow): boolean {
+  const story = st.story!;
+  if (story.convite_secretaria || p.office_code || p.stage === "PRE_CANDIDATO" || p.stage === "CANDIDATO") return false;
+  if ((st.jailed_until && st.jailed_until > ctx.date) || conselhoServing(story.conselho, ctx.date)) return false;
+  const rng = ctx.rng("convite_secretaria", `${p.id}:${ctx.date.slice(0, 7)}`);
+  const offers: Array<{ office: SecretariaOffice; geo: string; minRep: number }> = [
+    { office: "PRESIDENTE", geo: "BR", minRep: 60 },
+    { office: "GOVERNADOR", geo: p.uf, minRep: 45 },
+    { office: "PREFEITO", geo: p.municipality, minRep: 25 },
+  ];
+  for (const o of offers) {
+    if (p.reputation < o.minRep) continue;
+    const m = [...ctx.t.mandates.values()].find((x) => x.status === "ATIVO" && x.office_code === o.office && x.geo === o.geo);
+    const boss = m ? ctx.t.persons.get(m.person_id) : undefined;
+    if (!m || !boss || boss.status !== "ACTIVE" || boss.kind === "PLAYER" || isRealPerson(boss) || boss.id === p.id) continue;
+    // do mesmo partido, ou de um partido próximo
+    const mine = p.party_id ? ctx.t.parties.get(p.party_id) : undefined;
+    const theirs = boss.party_id ? ctx.t.parties.get(boss.party_id) : undefined;
+    const close = !!mine && !!theirs && (mine.id === theirs.id || ideologyAffinity(mine.ideology, theirs.ideology) >= 0.8);
+    if (!close) continue;
+    const rel = [...ctx.t.relationships.values()].find((r) => (r.a_id === p.id && r.b_id === boss.id) || (r.a_id === boss.id && r.b_id === p.id));
+    if (rel && rel.score < 0) continue;
+    const chance = 0.1 + (p.reputation - o.minRep) / 200 + (mine!.id === theirs!.id ? 0.05 : 0) + Math.max(0, rel?.score ?? 0) / 400;
+    if (!rng.chance(Math.min(0.35, chance))) continue;
+    const posts = basePostNames(o.office);
+    if (!posts.length) continue;
+    const post = rng.pick(posts);
+    const until = addDaysIso(ctx.date, 20);
+    story.convite_secretaria = { by: boss.id, byName: boss.name, office: o.office, geo: o.geo, mandate: m.id, post, until };
+    const title = officeTitle(o.office, genderOf(boss)).toLowerCase();
+    ctx.notify(p.id, `Convite para a ${post}`, `${boss.name} (${title}) quer você na equipe: convidou você para a ${post}. Responda em Pendências, no Painel, até ${formatDatePt(until)}.`, "/jogo");
+    return true;
+  }
+  return false;
 }

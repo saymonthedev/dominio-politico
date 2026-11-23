@@ -1,4 +1,4 @@
-import { approvalLabel, OFFICES, geoName, PROPOSAL_RESULT_LABEL, PROPOSAL_STAGE_LABEL, stageProgress, type BillRow, type MandateRow, type PolicyRow, type Proposal, genderOf, officeTitle, cabinetView, chamberName, chamberOf, Ctx, isImpeachment } from "@dp/engine";
+import { approvalLabel, OFFICES, geoName, PROPOSAL_RESULT_LABEL, PROPOSAL_STAGE_LABEL, stageProgress, type BillRow, type MandateRow, type PolicyRow, type Proposal, genderOf, officeTitle, cabinetView, budgetView, chamberName, chamberOf, Ctx, isImpeachment } from "@dp/engine";
 import { VotePanel } from "@/components/game/VotePanel";
 import { ShareButton } from "@/components/ShareButton";
 import { careerShare, sharePack } from "@/lib/share";
@@ -62,6 +62,8 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   const meNow = state.t.persons.get(me.person.id) ?? me.person;
   const stNow = state.t.person_states.get(me.person.id) ?? me.state;
   const cab = cabinetView(new Ctx(state, "view"), meNow, stNow);
+  // orçamento de investimento do ano (sugestão do jogador Rian Andrade)
+  const budget = budgetView(new Ctx(state, "view"), meNow, stNow);
   const base = parties.filter((p) => gov.base_party_ids.includes(p.id));
   const baseSeats = base.reduce((s, p) => s + (p.seats.camara ?? 0), 0);
   const bench = [...parties].filter((p) => (p.seats.camara ?? 0) > 0).sort((a, b) => (b.seats.camara ?? 0) - (a.seats.camara ?? 0));
@@ -201,6 +203,37 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
                   </li>
                 ))}
               </ul>
+            </Panel>
+          )}
+
+          {budget && (
+            <Panel
+              title={`Orçamento de ${budget.year}`}
+              icon="coins"
+              tone={budget.over > 0 ? "gold" : undefined}
+              aside={<span className="muted small">{budget.fmt(budget.total)} para investir no ano</span>}
+            >
+              <p className="muted small" style={{ marginTop: 0 }}>
+                Escolha onde vai a verba de investimento na ação Investir o orçamento. Cada área rende aprovação e nome; insistir na mesma área rende menos. Passar do orçamento põe as contas no vermelho: a aprovação cai todo mês e, no fim do ano, o Tribunal de Contas pode rejeitar as contas.
+              </p>
+              <div className="pcard__nums" style={{ marginBottom: 12 }}>
+                <div>
+                  <b>{budget.fmt(budget.spent)}</b>
+                  <span>investidos</span>
+                </div>
+                <div>
+                  <b>{budget.fmt(budget.left)}</b>
+                  <span>disponíveis</span>
+                </div>
+                <div>
+                  <b style={budget.over > 0 ? { color: "var(--perigo, #c0392b)" } : undefined}>{budget.fmt(budget.over)}</b>
+                  <span>acima do orçamento</span>
+                </div>
+              </div>
+              {budget.areas.map((a) => (
+                <MeterRow key={a.id} label={a.label} value={budget.total ? Math.min(100, (a.amount / budget.total) * 100) : 0} display={budget.fmt(a.amount)} />
+              ))}
+              {budget.rejectedYear && <p className="small" style={{ margin: "10px 0 0" }}>As contas de {budget.rejectedYear} foram rejeitadas pelo Tribunal de Contas: a oposição pode usar isso num pedido de impeachment.</p>}
             </Panel>
           )}
 

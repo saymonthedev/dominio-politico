@@ -120,6 +120,12 @@ const baseCount = (level: Level) => catalog(level).filter((c) => c.base).length;
 
 const levelOf = (m: Pick<MandateRow, "office_code">): Level | null => LEVEL[m.office_code] ?? null;
 
+/** Pastas que um governante tem no começo do mandato (para convidar alguém de fora: entre-eleicoes.ts). */
+export function basePostNames(office: OfficeCode): string[] {
+  const level = LEVEL[office];
+  return level ? catalog(level).filter((c) => c.base).map((c) => c.name) : [];
+}
+
 /** Nome de quem a pasta recebe: inventado e único no mundo (quem é nomeado não vira personagem do jogo). */
 function holderName(ctx: Ctx, key: string): string {
   const names = namesInUse(ctx);
