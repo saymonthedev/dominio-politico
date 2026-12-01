@@ -1,5 +1,6 @@
 import { genderOf, officeTitle } from "./gender";
 import { addDays, ageAt, diffDays, formatDatePt, year, type ISODate } from "./calendar";
+import { fatigueOf } from "./wellbeing";
 import { canonicalGeo, type CityBase, cityCouncilSeats, getUF, hasMunicipalElections, isCapital, isMunicipality, stateSeats, ufOfMunicipality, UFS, UF_BY_CODE } from "./geo";
 import { activeCities, cityName, snapshotTerritory } from "./cities";
 import { ideologyAffinity } from "./ideology";
@@ -724,7 +725,17 @@ export function settleDebateMoment(ctx: Ctx, debateId: string, candidacyId: stri
   return d;
 }
 
-/** Placar do debate: preparo, conhecimento, retórica, sintonia com o eleitorado, cansaço, histórico, estratégia e o momento decisivo. */
+/**
+ * Placar do debate: preparo, conhecimento, retórica, sintonia com o eleitorado, cansaço, histórico,
+ * estratégia e o momento decisivo.
+ *
+ * Correção de 01/12 (relato do jogador Carlos Daniel, sempre em último com preparo 100): o cansaço
+ * era medido pela energia das ações, que só o jogador gasta (os personagens do jogo ficam sempre
+ * com 100) e que, no mundo compartilhado, já foi gasta nos dias vividos quando a virada processa o
+ * debate. Agora conta o cansaço de verdade (o mesmo da ficha, que cai com descanso), só acima do
+ * normal e igual para todos; o preparo pesa mais e o histórico de escândalos, metade; sem estratégia
+ * definida, quem treinou não perde ponto (a equipe improvisa o básico). O aviso diz o que pesou.
+ */
 export function finishDebate(ctx: Ctx, d: DebateRow): void {
   if (d.status === "REALIZADO") return;
   const race = ctx.t.races.get(d.race_id);
@@ -732,6 +743,7 @@ export function finishDebate(ctx: Ctx, d: DebateRow): void {
   const rng = ctx.rng("debate", d.id);
   const theme = debateTheme(ctx, d);
   const scores: Record<string, number> = {};
+  const why: Record<string, { against: string[]; helped: string[] }> = {};
   for (const cid of d.participants) {
     const c = ctx.t.candidacies.get(cid);
     // quem desistiu (ou saiu da vida pública) depois de convidado não sobe ao palco
@@ -744,8 +756,9 @@ export function finishDebate(ctx: Ctx, d: DebateRow): void {
     const prep = (st?.debate_prep ?? 20) / 100;
     const knowledge = traits?.competence ?? 0.5;
     const rhetoric = traits?.charisma ?? 0.5;
-    const fatigue = st ? (100 - st.energy) / 200 : 0;
-    const history = (st?.scandal ?? 0) / 150;
+    // cansaço acima do normal (a ficha começa em 25); a energia das ações não entra
+    const fatigue = st ? Math.max(0, fatigueOf(st) - 40) / 300 : 0;
+    const history = (st?.scandal ?? 0) / 300;
     const segs = segmentsOf(ctx, race.geo === "BR" ? "SP" : ufOfGeo(race.geo));
     const fit = segs.reduce((s, sg) => s + ideologyAffinity(sg.ideology, p.ideology) * sg.weight, 0);
     let risk = 0.15;
@@ -756,10 +769,24 @@ export function finishDebate(ctx: Ctx, d: DebateRow): void {
       if (choice.theme === theme) stanceBonus += 0.08;
       stanceBonus += choice.live ?? 0;
     } else if (c.is_player) {
-      stanceBonus = -0.1;
+      // sem estratégia definida: quem treinou não perde ponto (a equipe improvisa o básico)
+      stanceBonus = prep >= 0.5 ? 0 : -0.05;
     }
-    const score = prep * 0.25 + knowledge * 0.2 + rhetoric * 0.2 + fit * 0.2 - fatigue - history + stanceBonus + rng.normal(0, 0.05 + risk * 0.2);
+    const score = prep * 0.3 + knowledge * 0.2 + rhetoric * 0.2 + fit * 0.2 - fatigue - history + stanceBonus + rng.normal(0, 0.05 + risk * 0.2);
     scores[cid] = Math.round(score * 1000) / 1000;
+    if (c.is_player) {
+      const against: string[] = [];
+      const helped: string[] = [];
+      if (history >= 0.06) against.push("os escândalos no seu histórico");
+      if (fatigue >= 0.04) against.push("o cansaço (descanse antes do próximo debate)");
+      if (prep < 0.5) against.push("o pouco preparo para debates");
+      if (!choice) against.push("a falta de uma estratégia definida para este debate");
+      else if (choice.theme && choice.theme !== theme) against.push(`a aposta em ${choice.theme}, que não foi o tema da noite`);
+      if (prep >= 0.7) helped.push("o seu preparo");
+      if (choice?.theme === theme) helped.push(`a aposta certa no tema (${theme})`);
+      if (fit >= 0.7) helped.push("a sintonia com o eleitorado");
+      why[cid] = { against, helped };
+    }
   }
   const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
   const mean = ranked.reduce((s, [, v]) => s + v, 0) / (ranked.length || 1);
@@ -769,7 +796,9 @@ export function finishDebate(ctx: Ctx, d: DebateRow): void {
     if (c.is_player) {
       (c.campaign.journal ??= []).push({ on: ctx.date, cause: `debate na ${d.outlet}`, delta: Math.round((v - mean) * 1.5 * 1000) / 1000 });
       const pos = ranked.findIndex(([id]) => id === cid) + 1;
-      ctx.notify(c.person_id, "Resultado do debate", `Na avaliação dos analistas, você ficou em ${pos}º de ${ranked.length} no debate da ${d.outlet} (${v >= mean ? "acima" : "abaixo"} da média). Tema mais citado: ${theme}.`, "/jogo/campanha");
+      const w = why[cid];
+      const note = v >= mean ? (w?.helped.length ? ` Ajudou: ${w.helped.join(", ")}.` : "") : w?.against.length ? ` Pesou contra você: ${w.against.join("; ")}.` : "";
+      ctx.notify(c.person_id, "Resultado do debate", `Na avaliação dos analistas, você ficou em ${pos}º de ${ranked.length} no debate da ${d.outlet} (${v >= mean ? "acima" : "abaixo"} da média). Tema mais citado: ${theme}.${note}`, "/jogo/campanha");
     }
     ctx.save("candidacies", c);
   }
