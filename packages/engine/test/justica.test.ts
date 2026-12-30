@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCharacter, Ctx, dailyCrime, openInvestigation, performAction } from "../src";
+import { createCharacter, Ctx, dailyCrime, openInvestigation, performAction, trimToLoad } from "../src";
 import { freshWorld } from "./helpers";
 
 describe("julgamento com ampla defesa", () => {
@@ -55,5 +55,39 @@ describe("julgamento com ampla defesa", () => {
     expect(inv.sentence).toBeNull();
     expect(st.jailed_until ?? null).toBeNull();
     expect(p.reputation).toBeGreaterThan(repBefore);
+  });
+
+  // relato de Kgyu Araújo: depois da condenação, o caso sumia da memória do servidor (só ficavam os casos
+  // em aberto) e o recurso nunca aparecia para o jogador, que cumpria a pena sem poder recorrer
+  it("o caso continua na memória do servidor entre a sentença, o recurso e a 2ª instância", () => {
+    const { state } = freshWorld("justica-memoria");
+    const ctx = new Ctx(state, "action:setup");
+    const p = createCharacter(ctx, { userId: "00000000-0000-0000-0000-000000000094", name: "Bia Teste", uf: "GO", age: 41, profession: "advogado", origin: "classe_media", interests: [], ideology: {} }).person!;
+    const st = state.t.person_states.get(p.id)!;
+    st.money = 2_000_000;
+    const inv = openInvestigation(new Ctx(state, "tick"), p, { authority: "PF", initialEvidence: 1, actIds: [], reason: "teste" })!;
+    inv.stage = "INVESTIGACAO";
+    inv.next_step_on = state.world.game_date;
+    dailyCrime(new Ctx(state, "tick"));
+    inv.evidence = 1;
+    inv.defense = 0;
+    state.world.game_date = inv.next_step_on;
+    dailyCrime(new Ctx(state, "tick"));
+    expect(inv.outcome).toBe("CONDENADO");
+    // o servidor corta da memória o que a carga do banco não traria: a condenação recente fica
+    trimToLoad(state);
+    expect(state.t.investigations.has(inv.id)).toBe(true);
+    st.energy = 100;
+    expect(performAction(new Ctx(state, `action:${p.id}:1`), p.id, "recorrer").ok).toBe(true);
+    trimToLoad(state);
+    expect(state.t.investigations.has(inv.id)).toBe(true);
+    inv.evidence = 0;
+    state.world.game_date = inv.next_step_on;
+    trimToLoad(state);
+    dailyCrime(new Ctx(state, "tick"));
+    expect(inv.outcome).toBe("ABSOLVIDO");
+    // absolvição não volta a ser usada: sai da memória; e a condenação antiga, sem recurso, também
+    trimToLoad(state);
+    expect(state.t.investigations.has(inv.id)).toBe(false);
   });
 });

@@ -12,8 +12,9 @@ import { directoryPick } from "./partypost";
 import { rngFor, Rng } from "./rng";
 import { eraRules, inaugurationDate, OFFICES, officesForElection, senateSeatsForYear, termEnd, type OfficeCode } from "./ruleset";
 import type { Ctx, WorldState } from "./state";
+import { askWhichMandate, isExecutive, leaveOtherMandates, setPresident, storeVice } from "./sucessao";
 import { ufShares, type Contender } from "./support";
-import type { CampaignState, CandidacyRow, CandidateResult, DebateRow, ElectionRow, PartyListResult, PartyRow, PersonRow, RaceRow, VoterSegmentRow } from "./types";
+import type { CampaignState, CandidacyRow, CandidateResult, DebateRow, ElectionRow, MandateRow, PartyListResult, PartyRow, PersonRow, RaceRow, VoterSegmentRow } from "./types";
 import { ballotNumber } from "./ticket";
 import type { StoredSuplente } from "./vacancies";
 import { reflexBlock } from "./kin";
@@ -318,9 +319,17 @@ export function runConventions(ctx: Ctx, e: ElectionRow): void {
   const parties = [...ctx.t.parties.values()].filter((p) => p.status === "ATIVO");
   const fefcTotal = fefcTotalFor(ctx, e);
   const camaraTotal = parties.reduce((s, p) => s + (p.seats.camara ?? 0), 0) || 1;
+  // quem governa ou está no Senado não larga o mandato no meio para disputar um cargo igual ou menor
+  // (senadores com 4 anos pela frente disputavam o Senado de novo e ficavam com duas cadeiras)
+  const busy = new Map<string, MandateRow[]>();
+  for (const m of ctx.t.mandates.values()) {
+    if ((m.status !== "ATIVO" && m.status !== "FUTURO") || (m.office_code !== "SENADOR" && !isExecutive(m.office_code))) continue;
+    busy.set(m.person_id, [...(busy.get(m.person_id) ?? []), m]);
+  }
 
   for (const race of races) {
     const rule = OFFICES[race.office_code];
+    const posse = inaugurationDate(race.office_code, e.year);
     const rng = ctx.rng("convention", race.id);
     if (rule.system === "PROPORCIONAL") {
       for (const c of preByRace.get(race.id) ?? []) {
@@ -377,6 +386,7 @@ export function runConventions(ctx: Ctx, e: ElectionRow): void {
           p.kind !== "PLAYER" &&
           p.status === "ACTIVE" &&
           !taken.has(p.id) &&
+          !(busy.get(p.id) ?? []).some((m) => OFFICES[m.office_code].rank >= rule.rank && m.end_on > posse) &&
           (race.geo === "BR" ? p.tier <= 2 : localRace ? canonicalGeo(p.municipality) === race.geo : p.uf === uf) &&
           checkEligibility(ctx, p, race.office_code, race.geo, e).ok,
       );
@@ -928,6 +938,11 @@ function finalizeMajoritarian(ctx: Ctx, e: ElectionRow, race: RaceRow, results: 
     afterElection(ctx, p, won, race);
     if (c.is_player) ctx.notify(p.id, won ? "VOCÊ FOI ELEITO(A)!" : "Não foi desta vez", `${OFFICES[race.office_code].name} em ${geoName(race.geo, ctx.s)}: ${r.share.toFixed(2)}% dos votos válidos.`, "/jogo/carreira");
   }
+  // o vice da chapa vencedora: assume se quem governa sair (sucessao.ts)
+  for (const id of winnerIds) {
+    const c = ctx.t.candidacies.get(id)!;
+    storeVice(ctx, e, race.office_code, race.geo, c.party_id, c.campaign.vice);
+  }
   if (race.office_code === "SENADOR") {
     // as cadeiras de cada partido e os suplentes da chapa: assumem se o senador sair (vacancies.ts)
     const won = winnerIds.map((id) => ctx.t.candidacies.get(id)!);
@@ -1188,37 +1203,38 @@ export function processMandates(ctx: Ctx): void {
       }
     }
   }
-  for (const m of ctx.t.mandates.values()) {
-    if (m.status === "FUTURO" && m.start_on <= ctx.date) {
+  const starting = [...ctx.t.mandates.values()].filter((m) => m.status === "FUTURO" && m.start_on <= ctx.date);
+  // o maior cargo que cada um já tem hoje
+  const holding = new Map<string, MandateRow>();
+  for (const m of starting.length ? ctx.t.mandates.values() : []) {
+    if (m.status !== "ATIVO") continue;
+    const top = holding.get(m.person_id);
+    if (!top || OFFICES[m.office_code].rank > OFFICES[top.office_code].rank) holding.set(m.person_id, m);
+  }
+  for (const m of starting) {
+    if (m.status === "FUTURO") {
       m.status = "ATIVO";
       ctx.save("mandates", m);
       const p = ctx.person(m.person_id);
       if (!p) continue;
-      if (!p.office_code || OFFICES[m.office_code].rank >= OFFICES[p.office_code].rank) {
-        p.office_code = m.office_code;
-        p.office_geo = m.geo;
+      const before = holding.get(p.id);
+      if (p.kind === "PLAYER" && before?.status === "ATIVO" && OFFICES[before.office_code].rank > OFFICES[m.office_code].rank) {
+        // eleito para um cargo menor que o de agora: a lei não deixa acumular, e quem escolhe é o jogador
+        askWhichMandate(ctx, p, m, before);
+        ctx.notify(p.id, "Você foi eleito(a), e já tem mandato", `É hora da posse como ${OFFICES[m.office_code].name}, mas você ainda é ${OFFICES[before.office_code].name}. Ninguém pode ficar com os dois: escolha em Pendências, no Painel.`, "/jogo");
+        continue;
       }
+      p.office_code = m.office_code;
+      p.office_geo = m.geo;
       p.stage = "MANDATO";
       ctx.save("persons", p);
-      if (m.office_code === "PRESIDENTE") {
-        ctx.world.gov.president_id = p.id;
-        const party = p.party_id ? ctx.t.parties.get(p.party_id) : undefined;
-        if (party) {
-          const presParty = party;
-          for (const other of ctx.t.parties.values()) {
-            const aff = ideologyAffinity(other.ideology, presParty.ideology);
-            other.gov_alignment = other.id === presParty.id || aff > 0.82 ? 1 : aff < 0.62 ? -1 : 0;
-            ctx.save("parties", other);
-          }
-          ctx.world.gov.base_party_ids = [...ctx.t.parties.values()].filter((x) => x.gov_alignment === 1).map((x) => x.id);
-        }
-        ctx.world.gov.approval = 55;
-        ctx.saveWorld();
-      }
+      if (m.office_code === "PRESIDENTE") setPresident(ctx, p, 55);
+      // quem tinha outro mandato deixa: o suplente ou o vice assume
+      const left = before ? leaveOtherMandates(ctx, p, m, `depois que ${p.name} tomou posse em outro cargo`, { quiet: p.kind !== "PLAYER" && m.office_code !== "GOVERNADOR" && m.office_code !== "PRESIDENTE" }) : [];
       if (m.office_code === "PRESIDENTE" || m.office_code === "GOVERNADOR" || p.kind === "PLAYER") {
         ctx.publish("INAUGURATION", { facts: { name: p.name, office: OFFICES[m.office_code].name.toLowerCase(), geoName: geoName(m.geo, ctx.s), endDate: formatDatePt(m.end_on) }, personIds: [p.id], geography: ufOfGeo(m.geo) });
       }
-      if (p.kind === "PLAYER") ctx.notify(p.id, "Posse!", `Você tomou posse como ${OFFICES[m.office_code].name}. Mandato até ${formatDatePt(m.end_on)}.`, "/jogo/governo");
+      if (p.kind === "PLAYER") ctx.notify(p.id, "Posse!", `Você tomou posse como ${OFFICES[m.office_code].name}. Mandato até ${formatDatePt(m.end_on)}.${left.length ? ` Para assumir, você deixou o mandato de ${OFFICES[left[0].office_code].name.toLowerCase()}.` : ""}`, "/jogo/governo");
     }
   }
   // Bancadas proporcionais: aplicadas na posse

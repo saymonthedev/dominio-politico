@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Announce } from "@/components/Announce";
+import { GiftNotice } from "@/components/GiftNotice";
 import { Icon } from "@/components/Icon";
 import { AppHeader, Footer, PageHero } from "@/components/SiteChrome";
 import { StartTrack } from "@/components/StartTrack";
@@ -54,6 +55,7 @@ export default async function Page() {
         }
       />
       <main className="container page-body">
+        <GiftNotice />
         {active.length > 0 ? (
           <div className="worlds">
             {active.map((d) => {

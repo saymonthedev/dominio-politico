@@ -156,5 +156,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/jogo/:path*", "/conta/:path*", "/admin/:path*", "/assinar", "/api/meus-dados", "/api/mundo/:path*", "/redefinir-senha"],
+  matcher: ["/jogo/:path*", "/conta/:path*", "/admin/:path*", "/assinar", "/presente", "/api/meus-dados", "/api/mundo/:path*", "/redefinir-senha"],
 };

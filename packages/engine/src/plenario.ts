@@ -3,13 +3,14 @@ import { bumpApproval } from "./approval";
 import { addDays, addMonths, formatDatePt } from "./calendar";
 import { geoName, ufOfGeo } from "./elections";
 import { genderOf, officeTitle } from "./gender";
-import { isCapital, UF_BY_CODE } from "./geo";
+import { isCapital, ofState, UF_BY_CODE } from "./geo";
 import { ideologyAffinity, type Axis } from "./ideology";
-import { ensureState, spawnProceduralCadre } from "./npc";
+import { ensureState } from "./npc";
 import { partyPostOf } from "./partypost";
 import { OFFICES, type OfficeCode } from "./ruleset";
 import type { Ctx } from "./state";
-import type { BillRow, ImpeachmentInfo, MandateRow, PartyRow, PersonRow, VoteChoice, VotePanel, VotePanelParty } from "./types";
+import { leaveExecutive, type Heir } from "./sucessao";
+import type { BillRow, ImpeachmentInfo, MandateRow, PartyRow, PersonRow, PersonStateRow, VoteChoice, VotePanel, VotePanelParty } from "./types";
 
 /**
  * Plenário (sugestão do jogador Gabriel do Valle): cada votação vira um painel com o placar de sim,
@@ -39,8 +40,16 @@ export function chamberName(chamber: string, s?: { cities?: Ctx["s"]["cities"] }
   if (chamber === CHAMBER_CAMARA) return "Câmara dos Deputados";
   if (chamber === CHAMBER_SENADO) return "Senado Federal";
   const [kind, geo = ""] = chamber.split(":");
-  if (kind === "ASSEMBLEIA") return geo === "DF" ? "Câmara Legislativa do Distrito Federal" : `Assembleia Legislativa ${UF_BY_CODE[geo] ? `de ${UF_BY_CODE[geo].name}` : ""}`.trim();
+  if (kind === "ASSEMBLEIA") return geo === "DF" ? "Câmara Legislativa do Distrito Federal" : `Assembleia Legislativa ${UF_BY_CODE[geo] ? ofState(geo) : ""}`.trim();
   return `Câmara Municipal de ${geoName(geo, s)}`;
+}
+
+/** Nome curto da Casa, para o passo da votação: "Câmara", "Senado", "Assembleia", "Câmara Municipal". */
+function shortChamber(chamber: string): { name: string; at: string } {
+  if (chamber === CHAMBER_CAMARA) return { name: "Câmara", at: "na Câmara" };
+  if (chamber === CHAMBER_SENADO) return { name: "Senado", at: "no Senado" };
+  if (chamber === "ASSEMBLEIA:DF") return { name: "Câmara Legislativa", at: "na Câmara Legislativa" };
+  return chamber.startsWith("ASSEMBLEIA") ? { name: "Assembleia", at: "na Assembleia" } : { name: "Câmara Municipal", at: "na Câmara Municipal" };
 }
 
 /** Cadeiras da Casa quando não há registro de bancadas (cidade do interior sem eleição completa, por exemplo). */
@@ -204,7 +213,8 @@ function voteBill(ctx: Ctx, bill: BillRow): void {
   };
   const kind: VoteKind = isPec(bill) ? "PEC" : "PL";
   const atCamara = bill.chamber === CHAMBER_CAMARA;
-  const panel = runVote(ctx, bill, kind, atCamara ? "Votação na Câmara" : "Votação no Senado", support);
+  const house = shortChamber(bill.chamber);
+  const panel = runVote(ctx, bill, kind, `Votação ${house.at}`, support);
   // consequências dos votos dos jogadores (orientação do partido e eleitorado)
   for (const [pid, v] of Object.entries(panel.players)) {
     const p = ctx.person(pid);
@@ -212,7 +222,7 @@ function voteBill(ctx: Ctx, bill: BillRow): void {
   }
   const panels = [...(bill.votes.panels ?? []), panel];
   bill.votes = { ...bill.votes, yes: panel.yes, no: panel.no, abstain: panel.abstain, panels };
-  const govNote = bill.gov_position === 0 ? "O governo liberou a bancada." : (bill.gov_position > 0) === panel.approved ? "Vitória do governo no plenário." : "Derrota para o governo no plenário.";
+  const govNote = bill.gov_position === 0 ? (federal ? "O governo liberou a bancada." : "") : (bill.gov_position > 0) === panel.approved ? "Vitória do governo no plenário." : "Derrota para o governo no plenário.";
   notifyMembers(ctx, panel, bill.title);
   if (panel.approved && atCamara) {
     // segue para o Senado: nova votação, com os senadores
@@ -233,7 +243,8 @@ function voteBill(ctx: Ctx, bill: BillRow): void {
     ctx.saveWorld();
   }
   ctx.publish("BILL_VOTE", {
-    facts: { chamber: atCamara ? "Câmara" : "Senado", result: panel.approved ? "aprova" : "rejeita", title: bill.title, yes: panel.yes, no: panel.no, govNote: panel.approved && !atCamara ? `${govNote} O texto vai à sanção.` : govNote },
+    facts: { chamber: federal ? house.name : chamberName(bill.chamber, ctx.s), result: panel.approved ? "aprova" : "rejeita", title: bill.title, yes: panel.yes, no: panel.no, govNote: panel.approved && !atCamara ? `${govNote} O texto vai à sanção.`.trim() : govNote },
+    ...(federal ? {} : { geography: ufOfGeo(bill.chamber.split(":")[1] ?? "BR") }),
   });
 }
 
@@ -242,13 +253,21 @@ function playerVoteConsequences(ctx: Ctx, p: PersonRow, bill: BillRow, vote: Vot
   const party = p.party_id ? ctx.t.parties.get(p.party_id) : undefined;
   const st = ctx.pstate(p.id);
   if (!party || !st) return;
-  const partyLine = (party.ideology[bill.axis as Axis] ?? 0) * bill.direction + bill.gov_position * party.gov_alignment * 30 > 0 ? "SIM" : "NAO";
+  // se um jogador que preside o partido orientou a bancada, a linha é a dele; quem orienta não vota contra si mesmo
+  const federal = bill.chamber === CHAMBER_CAMARA || bill.chamber === CHAMBER_SENADO;
+  const partyLine = playerOrientation(ctx, party.id, bill.id) ?? ((party.ideology[bill.axis as Axis] ?? 0) * bill.direction + (federal ? bill.gov_position * party.gov_alignment * 30 : 0) > 0 ? "SIM" : "NAO");
+  if (partyPostOf(ctx.s, p, st)?.level === "PRES_NACIONAL" && vote !== partyLine) return playerVoteElectorate(ctx, p, st, bill, vote);
   if (vote !== "ABSTENCAO" && vote !== partyLine) {
     st.party_standing = Math.max(0, st.party_standing - 8 * party.discipline);
     ctx.notify(p.id, "Voto contra a orientação", `Você votou contra a orientação do ${party.acronym}. A direção não gostou.`, "/jogo/governo");
   } else if (vote === partyLine) {
     st.party_standing = Math.min(100, st.party_standing + 2);
   }
+  playerVoteElectorate(ctx, p, st, bill, vote);
+}
+
+/** O que o eleitorado do estado acha do voto do jogador. */
+function playerVoteElectorate(ctx: Ctx, p: PersonRow, st: PersonStateRow, bill: BillRow, vote: VoteChoice): void {
   const segs = [...ctx.t.voter_segments.values()].filter((s) => s.uf === p.uf);
   const ufPosition = segs.reduce((s, sg) => s + (sg.ideology[bill.axis as Axis] ?? 0) * sg.weight, 0) * bill.direction;
   const aligned = (vote === "SIM" && ufPosition > 0) || (vote === "NAO" && ufPosition < 0);
@@ -466,10 +485,14 @@ function voteImpeachment(ctx: Ctx, bill: BillRow): void {
   }
   bill.status = "APROVADO";
   ctx.save("bills", bill);
-  const successor = removeFromOffice(ctx, target, m);
+  const end = m.end_on;
+  const successor = vacateExecutive(ctx, target, m, true, `após o impeachment de ${target.name}`);
   ctx.publish("IMPEACHMENT", {
-    facts: { title: `${target.name} sofre impeachment e deixa o cargo`, body: `${house} aprovou o afastamento por ${panel.yes} votos (eram precisos ${panel.needed}). ${successor.name} assume até ${formatDatePt(m.end_on)}, e ${target.name} fica inelegível por 8 anos.` },
-    personIds: [target.id, successor.id],
+    facts: {
+      title: `${target.name} sofre impeachment e deixa o cargo`,
+      body: `${house} aprovou o afastamento por ${panel.yes} votos (eram precisos ${panel.needed}). ${successor ? `${successor.person.name} (${successor.role}) assume até ${formatDatePt(end)}` : `O cargo fica vago até a próxima posse, em ${formatDatePt(end)}`}, e ${target.name} fica inelegível por 8 anos.`,
+    },
+    personIds: [target.id, ...(successor ? [successor.person.id] : [])],
     geography: ufOfGeo(m.geo),
   });
   if (target.kind === "PLAYER") {
@@ -477,64 +500,17 @@ function voteImpeachment(ctx: Ctx, bill: BillRow): void {
   }
 }
 
-/** Afasta quem governa: o mandato acaba hoje, a pessoa fica inelegível por 8 anos e o vice assume. */
 /**
- * Quem governa sai do cargo (impeachment ou renúncia) e o vice assume até o fim do mandato. No
- * impeachment, e na renúncia com processo aberto (Lei da Ficha Limpa), fica inelegível por 8 anos.
+ * Quem governa sai do cargo (impeachment ou renúncia) e o próximo da linha de sucessão assume até o fim
+ * do mandato (sucessao.ts). No impeachment, e na renúncia com processo aberto (Lei da Ficha Limpa), fica
+ * inelegível por 8 anos. null: faltava pouco para a próxima posse e ninguém assumiu.
  */
-export function vacateExecutive(ctx: Ctx, target: PersonRow, m: MandateRow, ineligible: boolean): PersonRow {
-  return removeFromOffice(ctx, target, m, ineligible);
-}
-
-function removeFromOffice(ctx: Ctx, target: PersonRow, m: MandateRow, ineligible = true): PersonRow {
-  const end = m.end_on;
-  m.status = "ENCERRADO";
-  m.end_on = ctx.date;
-  ctx.save("mandates", m);
-  if (target.office_code === m.office_code && target.office_geo === m.geo) {
-    target.office_code = null;
-    target.office_geo = null;
-    if (target.stage === "MANDATO") target.stage = target.party_id ? "QUADRO" : "CIDADAO";
-  }
-  ctx.save("persons", target);
+export function vacateExecutive(ctx: Ctx, target: PersonRow, m: MandateRow, ineligible: boolean, why: string): Heir | null {
   const st = ensureState(ctx, target);
   const until = addMonths(ctx.date, 96);
   if (ineligible && (!st.ineligible_until || st.ineligible_until < until)) st.ineligible_until = until;
   ctx.save("person_states", st);
-  // o vice: alguém do partido de quem saiu (ou do partido mais forte do estado), com o mandato até o fim
-  const uf = m.geo === "BR" ? "DF" : ufOfGeo(m.geo);
-  const partyId =
-    (target.party_id && ctx.t.parties.get(target.party_id)?.status === "ATIVO" ? target.party_id : null) ??
-    [...ctx.t.parties.values()].filter((p) => p.status === "ATIVO").sort((a, b) => (b.territory[uf] ?? 0) - (a.territory[uf] ?? 0) || a.id.localeCompare(b.id))[0].id;
-  const party = ctx.t.parties.get(partyId)!;
-  const vice = spawnProceduralCadre(ctx, {
-    partyId,
-    uf,
-    municipality: m.office_code === "PREFEITO" ? m.geo : undefined,
-    ideology: party.ideology,
-    roleLabel: `vice que assumiu o cargo de ${target.name}`,
-    ageRange: [Math.max(OFFICES[m.office_code].minAge + 2, 38), 66],
-    reputation: 45,
-    tier: m.office_code === "PRESIDENTE" ? 1 : 2,
-  });
-  vice.office_code = m.office_code;
-  vice.office_geo = m.geo;
-  vice.stage = "MANDATO";
-  ctx.save("persons", vice);
-  ctx.save("mandates", { id: ctx.id("mvice", vice.id), world_id: ctx.world.id, person_id: vice.id, office_code: m.office_code, geo: m.geo, start_on: ctx.date, end_on: end, status: "ATIVO", election_id: m.election_id, approval: 40 });
-  if (m.office_code === "PRESIDENTE") {
-    ctx.world.gov.president_id = vice.id;
-    for (const other of ctx.t.parties.values()) {
-      const aff = ideologyAffinity(other.ideology, party.ideology);
-      other.gov_alignment = other.id === party.id || aff > 0.82 ? 1 : aff < 0.62 ? -1 : 0;
-      ctx.save("parties", other);
-    }
-    ctx.world.gov.base_party_ids = [...ctx.t.parties.values()].filter((x) => x.gov_alignment === 1).map((x) => x.id);
-    ctx.world.gov.approval = 40;
-    ctx.saveWorld();
-  }
-  ctx.publish("INAUGURATION", { facts: { name: vice.name, office: officeTitle(m.office_code, genderOf(vice)).toLowerCase(), geoName: geoName(m.geo, ctx.s), endDate: formatDatePt(end) }, personIds: [vice.id], geography: ufOfGeo(m.geo) });
-  return vice;
+  return leaveExecutive(ctx, m, { why, person: target });
 }
 
 /**

@@ -20,7 +20,7 @@ export default function Page() {
               { icon: "download", title: "Controle total", text: "Exporte ou apague seus dados quando quiser." },
             ]}
           />
-          <UpdatedAt date="13/11/2026" version="1.2" />
+          <UpdatedAt date="30/12/2026" version="1.3" />
         </>
       }
       sections={[
@@ -35,7 +35,7 @@ export default function Page() {
                   icon: "mail",
                   what: "Conta de acesso",
                   examples: "E-mail, senha (guardada só como hash), data do aceite dos termos e confirmação de idade",
-                  why: "Identificar você e proteger o acesso ao seu personagem",
+                  why: "Identificar você, proteger o acesso ao seu personagem e avisar por e-mail do que é da sua conta e, poucas vezes por ano, de novidades e presentes do jogo",
                   basis: "Execução de contrato (art. 7º, V)",
                   keep: "Enquanto a conta existir",
                 },
@@ -129,7 +129,7 @@ export default function Page() {
                 items={[
                   { name: "Supabase", role: "Banco e autenticação", detail: "Guarda a conta e o estado dos mundos, com controle de acesso por linha em todas as tabelas." },
                   { name: "Vercel", role: "Hospedagem e métricas", detail: "Serve o site e executa o motor da simulação, com funções na região de São Paulo. Conta visitas por página de forma agregada, sem cookies e sem identificar o visitante (Web Analytics)." },
-                  { name: "Resend", role: "E-mail", detail: "Envia os e-mails de confirmação, recuperação de senha e avisos da conta." },
+                  { name: "Resend", role: "E-mail", detail: "Envia os e-mails de confirmação, recuperação de senha e avisos da conta e, poucas vezes por ano, novidades e presentes do jogo (dá para sair dessa lista no próprio e-mail)." },
                   { name: "Mercado Pago", role: "Pagamentos", detail: "Processa o Pix da assinatura. Recebe o e-mail da conta e o valor; os dados bancários de quem paga ficam com o Mercado Pago e não chegam ao jogo." },
                   { name: "Cloudflare", role: "Anti-robô", detail: "Verifica, no cadastro e na entrada, se a visita é de uma pessoa (Turnstile), sem guardar seus dados de acesso." },
                 ]}

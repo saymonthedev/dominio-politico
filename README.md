@@ -303,7 +303,7 @@ O site roda na Vercel, no plano Pro: US$ 20 por mês, com US$ 20 de crédito de 
 - **Funções** em São Paulo (`gru1`, perto do banco), com tempo máximo de 60 s;
 - **Deployment Protection** só nas versões de prévia; a produção é pública;
 - **Domínios:** `dominio-politico.com.br` e `www.dominio-politico.com.br` (redireciona com 308). O DNS fica no Registro.br: dois registros **A** do domínio para a Vercel e o **CNAME** do `www`;
-- **Variáveis:** as da tabela acima, com `NEXT_PUBLIC_DONATIONS=1`. `SIM_SECRET` e `CRON_SECRET` são do tipo *Sensitive* e só existem em produção; o hash do `SIM_SECRET` está em `private.app_secrets` com o nome `vercel-pro`. Uma variável nova só vale depois de uma nova publicação;
+- **Variáveis:** as da tabela acima, com `NEXT_PUBLIC_DONATIONS=1`. `SIM_SECRET` e `CRON_SECRET` são do tipo *Sensitive* e só existem em produção; o hash do `SIM_SECRET` está em `private.app_secrets` com o nome `vercel-pro-2026-11`. Uma variável nova só vale depois de uma nova publicação;
 - **Ignored Build Step:** só publica quando o commit muda `apps/web`, `packages`, `data` ou os `package*.json` da raiz. Commits só de banco (`supabase/`), documentação ou `deploy/` não geram publicação: cada publicação nova obriga os servidores a reler os mundos inteiros do banco. Para publicar de novo o mesmo commit (por exemplo, depois de mudar uma variável), use **Redeploy** e desmarque **Use project's Ignore Build Step**;
 - **Spend Management** (Settings → Billing): use um orçamento baixo com **Pause** ligado. Assim, se o crédito acabar, o site pausa em vez de cobrar mais. O padrão da Vercel só avisa por e-mail e continua cobrando.
 

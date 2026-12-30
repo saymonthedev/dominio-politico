@@ -16,6 +16,7 @@ import { eraRules, OFFICES, type OfficeCode } from "./ruleset";
 import type { Rng } from "./rng";
 import type { Ctx } from "./state";
 import { scheduleStory } from "./story/state";
+import { leavePublicLife } from "./sucessao";
 import type {
   Authority,
   Finding,
@@ -1016,14 +1017,14 @@ function applyConviction(ctx: Ctx, target: PersonRow, inv: InvestigationRow): Se
     st.sentence = sentence;
     ctx.save("person_states", st);
   }
-  if (cassation) {
-    for (const m of ctx.t.mandates.values()) {
-      if (m.person_id === target.id && (m.status === "ATIVO" || m.status === "FUTURO")) {
-        m.status = "ENCERRADO";
-        m.end_on = ctx.date;
-        ctx.save("mandates", m);
-      }
-    }
+  // personagem fictício condenado sai da vida pública; jogador só perde o mandato com a cassação
+  if (target.kind === "FICTIONAL_GENERATED") {
+    target.status = "RETIRED";
+    target.status_note = "Condenado(a) na simulação; afastado(a) da vida pública.";
+  }
+  if (cassation || target.kind === "FICTIONAL_GENERATED") {
+    // quem governava passa o cargo ao vice; no Legislativo, o suplente entra na próxima chamada
+    leavePublicLife(ctx, target, `após a condenação de ${target.name}`);
     if (target.office_code) {
       target.office_code = null;
       target.office_geo = null;
@@ -1037,10 +1038,6 @@ function applyConviction(ctx: Ctx, target: PersonRow, inv: InvestigationRow): Se
       c.note = era.fichaLimpa ? "Indeferida: condenação por órgão colegiado (Ficha Limpa)" : "Indeferida por condenação";
       ctx.save("candidacies", c);
     }
-  }
-  if (target.kind === "FICTIONAL_GENERATED") {
-    target.status = "RETIRED";
-    target.status_note = "Condenado(a) na simulação; afastado(a) da vida pública.";
   }
   ctx.save("persons", target);
   return sentence;

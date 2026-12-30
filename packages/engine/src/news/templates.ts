@@ -215,6 +215,22 @@ export const TEMPLATES: Record<string, NewsTemplate> = {
     importance: 2,
     variants: [{ h: "{name} toma posse como {office} em {geoName}", b: "A posse marca o início do mandato que vai até {endDate}." }],
   },
+  // quem governava saiu antes do fim: assume o vice ou o próximo da linha de sucessão (sucessao.ts)
+  SUCCESSION: {
+    category: "governo",
+    claims: ["SIMULATED_POLITICAL_MOVE"],
+    importance: 2,
+    variants: [
+      { h: "{role} {name} assume {place}", b: "{why}, {name} ({party}) fica no cargo até {endDate}, quando termina o mandato." },
+      { h: "{name} assume {place}", b: "{why}, assumiu quem vinha na linha de sucessão: {name} ({party}). Cargo que ocupava na fila: {role}. O mandato vai até {endDate}." },
+    ],
+  },
+  HOUSE_PRESIDENT: {
+    category: "congresso",
+    claims: ["SIMULATED_POLITICAL_MOVE"],
+    importance: 2,
+    variants: [{ h: "{name} ({party}) vai presidir {theHouse}", b: "{name} comanda a pauta de votações {ofHouse} até {endDate} e entra na linha de sucessão da Presidência da República, {place}." }],
+  },
   // processo contra quem governa: só personagens fictícios e jogadores (a política bloqueia pessoa real)
   IMPEACHMENT: {
     category: "congresso",

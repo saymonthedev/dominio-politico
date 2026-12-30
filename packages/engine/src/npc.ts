@@ -246,7 +246,7 @@ export function ensureState(ctx: Ctx, p: PersonRow): PersonStateRow {
  */
 export function spawnProceduralCadre(
   ctx: Ctx,
-  opts: { partyId: string; uf: string; municipality?: string; ideology: Ideology; roleLabel: string; ageRange?: [number, number]; reputation?: number; tier?: number },
+  opts: { partyId: string; uf: string; municipality?: string; ideology: Ideology; roleLabel: string; ageRange?: [number, number]; reputation?: number; tier?: number; name?: string },
 ): PersonRow {
   // sorteio próprio de cada pessoa: com a mesma semente, os eleitos sem nome de um partido na
   // mesma disputa saíam iguais (nome, idade e profissão)
@@ -256,7 +256,8 @@ export function spawnProceduralCadre(
   const age = rng.int(minAge, maxAge);
   const birthYear = Number(ctx.date.slice(0, 4)) - age;
   const prof = rng.pick(PROFESSIONS);
-  const name = newPersonName(ctx, rng);
+  // nome já conhecido (o vice da chapa), se ninguém mais no mundo usa; senão, um nome novo
+  const name = opts.name && !namesInUse(ctx).has(opts.name) ? opts.name : newPersonName(ctx, rng);
   const { person, state } = buildPerson({
     id,
     kind: "FICTIONAL_GENERATED",

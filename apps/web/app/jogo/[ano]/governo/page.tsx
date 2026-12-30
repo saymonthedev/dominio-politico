@@ -1,4 +1,4 @@
-import { approvalLabel, OFFICES, geoName, PROPOSAL_RESULT_LABEL, PROPOSAL_STAGE_LABEL, stageProgress, type BillRow, type MandateRow, type PolicyRow, type Proposal, genderOf, officeTitle, cabinetView, budgetView, chamberName, chamberOf, Ctx, isImpeachment } from "@dp/engine";
+import { approvalLabel, OFFICES, geoName, PROPOSAL_RESULT_LABEL, PROPOSAL_STAGE_LABEL, stageProgress, type BillRow, type MandateRow, type PolicyRow, type Proposal, genderOf, officeTitle, cabinetView, budgetView, chamberName, chamberOf, Ctx, isImpeachment, presidentialLine, viceOf } from "@dp/engine";
 import { VotePanel } from "@/components/game/VotePanel";
 import { ShareButton } from "@/components/ShareButton";
 import { careerShare, sharePack } from "@/lib/share";
@@ -70,7 +70,12 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   const pres = gov.president_id ? state.t.persons.get(gov.president_id) : undefined;
   const presParty = pres?.party_id ? pm[pres.party_id] : undefined;
   const fiscal = gov.fiscal_stance > 0.1 ? "expansionista" : gov.fiscal_stance < -0.1 ? "contracionista" : "neutra";
-  const active = mandates.find((m) => m.status === "ATIVO") ?? mandates.find((m) => m.status === "FUTURO");
+  // com mais de um mandato em curso (eleito para outro cargo), vale o do cargo de agora
+  const running = mandates.filter((m) => m.status === "ATIVO");
+  const active = running.find((m) => m.office_code === meNow.office_code && m.geo === meNow.office_geo) ?? running[0] ?? mandates.find((m) => m.status === "FUTURO");
+  // linha de sucessão (relato do jogador Tiberio Lima)
+  const myVice = active ? viceOf(state, active) : null;
+  const line = presidentialLine(state);
   // quem tem cargo (ou ganhou a eleição) compartilha o mandato, com o link de convite da conta
   const code = meNow.office_code || active ? await sb.rpc("referral_code").then((r) => (typeof r.data === "string" ? r.data : null)) : null;
   const shareBase = code ? careerShare(state, meNow, year) : null;
@@ -123,6 +128,12 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
                   <p className="mono">
                     {fmtDate(active.start_on)} → {fmtDate(active.end_on)}
                   </p>
+                  {myVice && (
+                    <p className="small">
+                      Vice na chapa: <b>{myVice.name}</b>
+                      {myVice.party_id && pm[myVice.party_id] ? ` (${pm[myVice.party_id].acronym})` : ""}
+                    </p>
+                  )}
                 </div>
                 <div className="ehero__count">
                   {active.status === "FUTURO" ? (
@@ -391,6 +402,21 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
                 </div>
               </a>
               <MeterRow label="Aprovação" value={gov.approval} tone={gov.approval >= 40 ? "ok" : "bad"} goal={50} />
+              <div className="linhasuc">
+                <h3>Linha de sucessão</h3>
+                <ol>
+                  {line.map((x) => (
+                    <li key={x.role}>
+                      <span>{x.role}</span>
+                      <b>
+                        {x.name ? x.person_id ? <a href={`/jogo/${year}/pessoa/${x.person_id}`}>{x.name}</a> : x.name : "vago"}
+                        {x.party && <small> {x.party}</small>}
+                      </b>
+                    </li>
+                  ))}
+                </ol>
+                <p>Se quem preside o país sair, assume o primeiro da lista, até o fim do mandato. Depois deles, vem quem preside o Supremo.</p>
+              </div>
             </Panel>
           )}
 

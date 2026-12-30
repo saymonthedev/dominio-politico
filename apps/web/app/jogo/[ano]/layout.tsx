@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { sideVitals } from "@/lib/vitals";
 import { canonicalGeo, clockTarget, genderize, genderizeEvent, genderOf, geoName, stageTitle, usesRounds, type NotificationRow } from "@dp/engine";
 import { Announce } from "@/components/Announce";
+import { GiftNotice } from "@/components/GiftNotice";
 import { Icon } from "@/components/Icon";
 import { GameSidebar } from "@/components/game/GameSidebar";
 import { HashScroll } from "@/components/game/HashScroll";
@@ -143,6 +144,7 @@ export default async function GameLayout({ children, params }: { children: React
           <KeyboardMode />
           <Announce />
           <SuggestionNews news={popups.news} mine={popups.mine} />
+          <GiftNotice />
           {trialLeft > 0 && (
             <p className="paynote" role="note">
               <Icon name="clock" size={16} />
@@ -156,9 +158,9 @@ export default async function GameLayout({ children, params }: { children: React
             <p className="paynote" role="note">
               <Icon name="clock" size={16} />
               <span>
-                Sua assinatura vence {daysLeft <= 1 ? "em menos de 1 dia" : `em ${daysLeft} dias`} ({fmtDay(paidUntil!)}). Renove para seguir jogando sem parar: os 30 dias somam ao que falta.
+                Seus dias de jogo acabam {daysLeft <= 1 ? "em menos de 1 dia" : `em ${daysLeft} dias`} ({fmtDay(paidUntil!)}). Assine ou renove para seguir jogando sem parar: os 30 dias somam ao que falta.
               </span>
-              <a href="/assinar">Renovar por {PRICE_LABEL}</a>
+              <a href="/assinar">Continuar por {PRICE_LABEL}</a>
             </p>
           )}
           {children}

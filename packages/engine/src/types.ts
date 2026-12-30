@@ -51,6 +51,17 @@ export interface GovState {
   /** -1 (contracionista) a +1 (expansionista) */
   fiscal_stance: number;
   base_party_ids: string[];
+  /** quem preside a Câmara dos Deputados e o Senado (sucessao.ts); jogador que vence a eleição da Mesa vem antes */
+  mesas?: Partial<Record<"DEP_FEDERAL" | "SENADOR", HousePresident>>;
+}
+
+/** Presidente de uma casa do Congresso, eleito em 1º de fevereiro dos anos ímpares para dois anos. */
+export interface HousePresident {
+  id: string;
+  name: string;
+  party_id: string | null;
+  since: ISODate;
+  until: ISODate;
 }
 
 export interface PersonRow {

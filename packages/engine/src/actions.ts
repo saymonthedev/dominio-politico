@@ -2199,11 +2199,11 @@ export const ACTIONS: ActionDef[] = [
       const exec = executiveMandate(ctx, p.id);
       if (exec) {
         const ineligible = !!openImpeachmentOf(ctx, p.id);
-        const vice = vacateExecutive(ctx, p, exec, ineligible);
+        const next = vacateExecutive(ctx, p, exec, ineligible, `após a renúncia de ${p.name}`);
         bumpApproval(p, st, ctx.date, -2, "Renunciou ao mandato");
         return {
           ok: true,
-          message: `Você renunciou ao mandato de ${name}. ${vice.name}, o vice, assume até o fim do mandato.${ineligible ? " Como havia um impeachment aberto, você fica inelegível por 8 anos." : ""}`,
+          message: `Você renunciou ao mandato de ${name}. ${next ? `${next.person.name} (${next.role}) assume até o fim do mandato.` : "Falta pouco para a próxima posse: o cargo fica vago até lá."}${ineligible ? " Como havia um impeachment aberto, você fica inelegível por 8 anos." : ""}`,
         };
       }
       const m = [...ctx.t.mandates.values()].find((x) => x.person_id === p.id && x.status === "ATIVO" && x.office_code === office)!;

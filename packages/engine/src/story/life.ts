@@ -5,6 +5,7 @@ import { geoName } from "../elections";
 import { profession } from "../names";
 import { OFFICES, type OfficeCode } from "../ruleset";
 import type { Ctx } from "../state";
+import { leavePublicLife } from "../sucessao";
 import type { PersonRow } from "../types";
 import type { StoryCtx } from "./context";
 import { ensureApproval } from "../approval";
@@ -100,12 +101,6 @@ export function endCareer(c: StoryCtx, cause: CareerEnd["cause"], detail: string
   s.queue = [];
   st.offers = [];
   const highest = highestOffice(ctx, p);
-  for (const m of ctx.t.mandates.values()) {
-    if (m.person_id !== p.id || (m.status !== "ATIVO" && m.status !== "FUTURO")) continue;
-    m.status = "ENCERRADO";
-    if (m.end_on > ctx.date) m.end_on = ctx.date;
-    ctx.save("mandates", m);
-  }
   for (const cand of ctx.t.candidacies.values()) {
     if (cand.person_id !== p.id || !["PRE", "HOMOLOGADA", "SEGUNDO_TURNO"].includes(cand.status)) continue;
     cand.status = "DESISTENTE";
@@ -133,6 +128,8 @@ export function endCareer(c: StoryCtx, cause: CareerEnd["cause"], detail: string
   else ctx.careerNews(p.id, title, body);
   ctx.notify(p.id, cause === "MORTE" ? "Fim da jornada" : "Carreira encerrada", body, "/jogo/fim");
   ctx.emit(cause === "MORTE" ? "PLAYER_DEATH" : "PLAYER_RETIREMENT", { actors: [p.id], geography: p.uf, payload: { age, detail } });
+  // os mandatos acabam aqui: quem governava passa o cargo ao vice (sucessao.ts)
+  leavePublicLife(ctx, p, cause === "MORTE" ? `após a morte de ${p.name}` : `depois que ${p.name} deixou a vida pública`);
   p.party_id = null;
   p.faction_id = null;
   ctx.save("persons", p);

@@ -27,6 +27,7 @@ import { monthlyApproval } from "./approval";
 import { energyRecovery } from "./wellbeing";
 import { dailyPartyFormation, playerPartyRecruitment, processPartyInvites } from "./partyfounding";
 import { dedupeNames, ensureState } from "./npc";
+import { electHousePresidents, isSuccessionDay, mendExecutive } from "./sucessao";
 import { fillVacancies } from "./vacancies";
 import { settleEndorsements, weeklySupportRequests } from "./apoio";
 import { partySwitchWindow, weeklyAgenda, yearlyRenewal } from "./npclife";
@@ -272,6 +273,12 @@ export function advanceDay(ctx: Ctx): void {
   if (month(d) === 1 && day(d) === 2) step("renovação do ano", d, () => yearlyRenewal(ctx));
   // a vida de cada jogador: saúde, prazos, continuações e (para quem está vivendo os dias) o acaso
   step("vida dos jogadores", d, () => dailyStory(ctx));
+  // Presidência, governos e prefeituras sem ninguém: assume o vice ou o próximo da linha de sucessão; e
+  // a Câmara e o Senado escolhem quem os preside (toda segunda e nos dias de posse)
+  if (isSuccessionDay(d)) {
+    step("sucessão no Executivo", d, () => mendExecutive(ctx));
+    step("presidência da Câmara e do Senado", d, () => electHousePresidents(ctx));
+  }
   // cadeiras do Legislativo de quem saiu (cassação, condenação, aposentadoria, morte): assume o suplente.
   // Uma vez por semana e nos dias de posse (a conta passa por todos os mandatos do mundo)
   if (weekday(d) === 1 || d.endsWith("-01-01") || d.endsWith("-02-01")) step("suplentes", d, () => fillVacancies(ctx));

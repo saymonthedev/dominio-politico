@@ -12,14 +12,16 @@ export interface Release {
 
 /** Com a assinatura ligada (chave do Mercado Pago na Vercel). */
 export const RELEASE: Release = {
-  id: "2026-12-01-debates",
-  date: "1º de dezembro de 2026",
+  id: "2026-12-30-sucessao",
+  date: "30 de dezembro de 2026",
   title: "Atualização lançada",
-  lede: "Debates mais justos: o preparo agora faz a diferença que deveria.",
+  lede: "Nenhum cargo fica vago: quando quem governa sai, assume quem vem na fila.",
   items: [
-    { icon: "users", text: "Nos debates, o cansaço que conta é o da sua ficha (que cai com descanso), não mais a energia gasta nas ações: quem fazia campanha o dia inteiro chegava ao debate em desvantagem. O preparo pesa mais e o histórico de escândalos, menos." },
-    { icon: "info", text: "O resultado do debate agora diz o que pesou contra você (ou o que ajudou): escândalos, cansaço, falta de estratégia ou a aposta no tema errado." },
-    { icon: "heart", text: "Obrigado ao jogador Carlos Daniel, que relatou o problema." },
+    { icon: "landmark", text: "Presidente, governador ou prefeito que deixa o cargo passa a ser substituído na ordem de verdade: primeiro o vice da chapa, depois quem preside a Câmara e, na Presidência, o Senado. Se for você o próximo da fila, o cargo é seu." },
+    { icon: "users", text: "A tela do Governo mostra a linha de sucessão da Presidência e o vice da sua chapa. A Câmara e o Senado escolhem quem os preside a cada dois anos." },
+    { icon: "briefcase", text: "Ninguém mais acumula dois mandatos: ao tomar posse no cargo novo, você deixa o antigo. Se o novo for menor, você escolhe com qual fica." },
+    { icon: "gavel", text: "O recurso contra uma condenação voltou a funcionar: o processo continua na tela durante os 30 dias para recorrer." },
+    { icon: "heart", text: "Obrigado aos jogadores Tiberio Lima e Kgyu Araújo, que relataram os problemas." },
   ],
 };
 

@@ -81,7 +81,7 @@ describe("sugestões de 23/11", () => {
     seat(state, b.me.id, "PREFEITO", b.me.municipality);
     const r2 = performAction(new Ctx(state, "action:r2"), b.me.id, "renunciar_mandato", {});
     expect(r2.ok, r2.message).toBe(true);
-    expect(r2.message).toContain("o vice, assume");
+    expect(r2.message).toMatch(/\(vice-prefeit[oa]\) assume até o fim do mandato/);
     const vice = [...state.t.mandates.values()].find((x) => x.id.startsWith("mvice") && x.office_code === "PREFEITO" && x.geo === b.me.municipality && x.status === "ATIVO");
     expect(vice && vice.person_id !== b.me.id).toBe(true);
     expect(state.t.persons.get(vice!.person_id)?.kind).not.toBe("REAL_ACTIVE_AT_SNAPSHOT");

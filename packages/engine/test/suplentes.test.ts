@@ -9,7 +9,6 @@ import {
   joinParty,
   OFFICES,
   processMandates,
-  retire,
   runFirstRound,
   runTicks,
   type CandidacyRow,
@@ -78,8 +77,8 @@ describe("suplentes assumem as cadeiras vagas do Legislativo", () => {
     const [a, b] = seated(state, "DEP_ESTADUAL", "BA");
     const pa = state.t.persons.get(a.person_id)!;
     const pb = state.t.persons.get(b.person_id)!;
-    // aposentadoria (npclife) só encerrava os mandatos futuros: o atual ficava aberto
-    retire(ctx, pa);
+    // nos mundos antigos, a aposentadoria só encerrava os mandatos futuros: o atual ficava aberto
+    pa.status = "RETIRED";
     expect(a.status).toBe("ATIVO");
     // fora da memória (o servidor não guarda quem saiu da vida pública): o partido vem da eleição
     state.t.persons.delete(pb.id);

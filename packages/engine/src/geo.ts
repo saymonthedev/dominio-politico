@@ -64,6 +64,16 @@ export const UF_BY_CODE: Record<string, UF> = Object.fromEntries(UFS.map((u) => 
 
 export const UF_CODES = UFS.map((u) => u.code);
 
+/** Estados que pedem artigo: "do Ceará", "da Bahia"; os demais ficam só com "de" ("de São Paulo"). */
+const UF_DO = new Set(["AC", "AP", "AM", "CE", "DF", "ES", "MA", "PA", "PR", "PI", "RJ", "RN", "RS", "TO"]);
+const UF_DA = new Set(["BA", "PB"]);
+
+/** O estado com a preposição certa: "do Ceará", "da Bahia", "de São Paulo". */
+export function ofState(uf: string): string {
+  const name = UF_BY_CODE[uf]?.name ?? uf;
+  return `${UF_DO.has(uf) ? "do" : UF_DA.has(uf) ? "da" : "de"} ${name}`;
+}
+
 export const NATIONAL_ELECTORATE = UFS.reduce((s, u) => s + u.electorate, 0);
 
 export function getUF(code: string): UF {

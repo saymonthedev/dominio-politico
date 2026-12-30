@@ -1,6 +1,7 @@
 import { diffDays } from "../../calendar";
 import type { PartyRow, PersonRow } from "../../types";
 import type { StoryCtx } from "../context";
+import type { Effects } from "../effects";
 import type { Binding } from "../types";
 import { canAct, cityOf, findFigure } from "../world";
 import { ev } from "./cotidiano";
@@ -13,7 +14,8 @@ import { actor, first, partyOf } from "./util";
  *
  * Quem tem mandato na Casa (ou toma posse no dia) é chamado a disputar: lança candidatura, forma
  * bloco e vai a voto contra o favorito da Casa. Quem vence comanda a pauta (projetos próprios passam
- * com mais facilidade), distribui as comissões entre aliados e ganha pontos no ranking da carreira.
+ * com mais facilidade), distribui as comissões entre aliados e ganha pontos no ranking da carreira; na
+ * Câmara e no Senado, também entra na linha de sucessão da Presidência (sucessao.ts).
  * O rival é sempre um político fictício: pessoas reais não entram nas histórias.
  */
 
@@ -55,6 +57,14 @@ export function presidesHouse(c: StoryCtx): boolean {
   if (typeof v !== "string") return false;
   const [casa, until] = v.split("|");
   return c.p.office_code === casa && c.date < until;
+}
+
+/** O biênio que começa na eleição de uma data: dois anos depois, a casa vota de novo. */
+const bienio = (d: string) => `${Number(d.slice(0, 4)) + 2}${d.slice(4)}`;
+
+/** Guarda quem fica com a presidência da casa quando não é o jogador (a linha de sucessão usa: sucessao.ts). */
+function rivalWins(b: Binding, fx: Effects): void {
+  if (b.rival) fx.flag("mesa_eleito", `${b.casa}|${bienio(String(b.d))}|${b.rival}`);
 }
 
 /** A próxima eleição da Mesa em que o jogador vota (de 5 a 25 dias à frente). */
@@ -162,6 +172,7 @@ const mesa_disputa = ev({
       tone: "safe",
       run: (c, b, fx) => {
         fx.flag(`mesa:${b.d}`, "apoio");
+        rivalWins(b, fx);
         fx.capital(4);
         fx.visibility(0.5);
         if (b.rival) fx.rel(String(b.rival), 10);
@@ -174,6 +185,7 @@ const mesa_disputa = ev({
       tone: "neutral",
       run: (_c, b, fx) => {
         fx.flag(`mesa:${b.d}`, "fora");
+        rivalWins(b, fx);
         return "Você votou e voltou para o gabinete. A Mesa foi decidida sem você no meio.";
       },
     },
@@ -263,7 +275,8 @@ const mesa_votacao = ev({
         const rival = actor(c, b.rival);
         if (c.roll(pctOf(b) / 100)) {
           // vale até a eleição do biênio seguinte, dois anos depois
-          fx.flag("mesa_pres", `${casa}|${Number(String(b.d).slice(0, 4)) + 2}${String(b.d).slice(4)}`);
+          fx.flag("mesa_pres", `${casa}|${bienio(String(b.d))}`);
+          fx.unflag("mesa_eleito");
           fx.flag("mesa_presidiu", casa);
           if (casa === "DEP_FEDERAL" || casa === "SENADOR") fx.flag("mesa_presidiu_federal", casa);
           fx.capital(10);
@@ -276,6 +289,7 @@ const mesa_votacao = ev({
           return `Vitória! Você preside ${info.de === "do" ? "o" : "a"} ${info.name} pelos próximos dois anos: a pauta passa pela sua mesa, seus projetos andam mais rápido e as comissões ficam com os aliados.`;
         }
         fx.capital(-4);
+        rivalWins(b, fx);
         if (rival) fx.rel(rival.id, -4);
         return `Derrota. ${rival ? first(rival) : "O favorito"} levou a presidência, e quem votou com você vai ficar longe dos cargos por dois anos. Daqui a dois anos tem outra eleição.`;
       },

@@ -45,3 +45,6 @@ export function fmtHour(iso: string): string {
 export function fmtDay(iso: string): string {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
 }
+
+/** "1 dia", "7 dias" */
+export const daysLabel = (n: number): string => (n === 1 ? "1 dia" : `${n} dias`);

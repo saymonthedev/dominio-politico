@@ -4,6 +4,7 @@ import { isReal } from "./news/policy";
 import { spawnProceduralCadre } from "./npc";
 import { eraRules } from "./ruleset";
 import type { Ctx } from "./state";
+import { isExecutive, leavePublicLife } from "./sucessao";
 import type { ElectionRow, PersonRow } from "./types";
 import { joinParty } from "./affiliation";
 
@@ -41,8 +42,11 @@ export function partySwitchWindow(ctx: Ctx, e: ElectionRow): void {
 
 /** Anual: aposentadoria (neutra para pessoas reais) e renovação de quadros procedurais. */
 export function yearlyRenewal(ctx: Ctx): void {
-  for (const p of ctx.t.persons.values()) {
-    if (p.kind === "PLAYER" || p.status !== "ACTIVE") continue;
+  // quem governa (ou foi eleito para governar) cumpre o mandato: ninguém se aposenta no meio dele
+  const governing = new Set<string>();
+  for (const m of ctx.t.mandates.values()) if ((m.status === "ATIVO" || m.status === "FUTURO") && isExecutive(m.office_code)) governing.add(m.person_id);
+  for (const p of [...ctx.t.persons.values()]) {
+    if (p.kind === "PLAYER" || p.status !== "ACTIVE" || governing.has(p.id)) continue;
     const age = ageAt(p.birth_year, ctx.date);
     const rng = ctx.rng("retire", p.id);
     const hasFutureOrActive = [...ctx.t.mandates.values()].some((m) => m.person_id === p.id && (m.status === "ATIVO" || m.status === "FUTURO"));
@@ -73,12 +77,7 @@ export function retire(ctx: Ctx, p: PersonRow): void {
   p.status = "RETIRED";
   p.status_note = "Não participa mais da vida política nesta linha do tempo simulada.";
   ctx.save("persons", p);
-  for (const m of ctx.t.mandates.values()) {
-    if (m.person_id === p.id && m.status === "FUTURO") {
-      m.status = "ENCERRADO";
-      ctx.save("mandates", m);
-    }
-  }
+  leavePublicLife(ctx, p, `depois que ${p.name} deixou a vida pública`);
   // quem sai da vida pública não segue candidato nem filiado (como no fim da carreira do jogador)
   for (const c of ctx.t.candidacies.values()) {
     if (c.person_id !== p.id || !(c.status === "PRE" || c.status === "HOMOLOGADA" || c.status === "SEGUNDO_TURNO")) continue;
