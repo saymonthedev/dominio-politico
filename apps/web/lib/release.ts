@@ -12,16 +12,17 @@ export interface Release {
 
 /** Com a assinatura ligada (chave do Mercado Pago na Vercel). */
 export const RELEASE: Release = {
-  id: "2026-12-30-sucessao",
+  id: "2026-12-30-partido",
   date: "30 de dezembro de 2026",
   title: "Atualização lançada",
-  lede: "Nenhum cargo fica vago: quando quem governa sai, assume quem vem na fila.",
+  lede: "O partido por dentro: quem preside na cidade, no estado ou no país agora manda de verdade.",
   items: [
-    { icon: "landmark", text: "Presidente, governador ou prefeito que deixa o cargo passa a ser substituído na ordem de verdade: primeiro o vice da chapa, depois quem preside a Câmara e, na Presidência, o Senado. Se for você o próximo da fila, o cargo é seu." },
-    { icon: "users", text: "A tela do Governo mostra a linha de sucessão da Presidência e o vice da sua chapa. A Câmara e o Senado escolhem quem os preside a cada dois anos." },
-    { icon: "briefcase", text: "Ninguém mais acumula dois mandatos: ao tomar posse no cargo novo, você deixa o antigo. Se o novo for menor, você escolhe com qual fica." },
+    { icon: "users", text: "Quem dirige o partido vê o próprio apoio interno: entre quem tem mandato, quem não tem, a militância e a juventude, estado por estado. Ele decide se a bancada segue a sua orientação, se a convenção confirma os seus nomes e se a oposição consegue derrubar você." },
+    { icon: "star", text: "Monte a chapa inteira: governador, senador, deputados, prefeitos e vereadores. Visite lideranças das cidades para trazer nomes novos, nomeie a executiva e acompanhe tudo na página do seu partido." },
+    { icon: "newspaper", text: "A imprensa cresce com você: a rádio do bairro dá lugar aos jornais e às TVs do estado e do país conforme o seu cargo." },
+    { icon: "ballot", text: "Nas eleições de deputado e vereador aparecem todos os eleitos e os primeiros suplentes, com os votos de cada um." },
+    { icon: "landmark", text: "Nenhum cargo fica vago: quando quem governa sai, assume o vice; sem ele, quem preside a Câmara ou o Senado. E ninguém mais acumula dois mandatos." },
     { icon: "gavel", text: "O recurso contra uma condenação voltou a funcionar: o processo continua na tela durante os 30 dias para recorrer." },
-    { icon: "heart", text: "Obrigado aos jogadores Tiberio Lima e Kgyu Araújo, que relataram os problemas." },
   ],
 };
 

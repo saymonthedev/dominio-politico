@@ -2,7 +2,7 @@ import type { StoryCtx } from "../context";
 import type { EventDef } from "../def";
 import { partyLeader } from "../world";
 import { AMIGOS, ev, NOMES } from "./cotidiano";
-import { brl, city, cityMayor, home, localPolitician } from "./util";
+import { brl, city, cityMayor, directory, home, localPolitician, postRankOf } from "./util";
 import { presidesHouse } from "./mesa";
 
 /**
@@ -811,7 +811,8 @@ const previas = ev({
   tags: ["PARTIDO", "ELEICAO"],
   cooldown: 400,
   expires: 4,
-  when: (c) => (preCampanha(c) ? {} : null),
+  // quem preside um diretório é quem fecha a chapa (catálogo direcao.ts)
+  when: (c) => (preCampanha(c) && postRankOf(c) < 2 ? {} : null),
   title: () => "Prévias no partido",
   text: (c) => `O ${c.party?.acronym ?? "partido"} vai fazer prévias para definir a chapa. Os filiados votam numa plenária daqui a duas semanas. Você precisa decidir como entrar nessa.`,
   opts: [
@@ -872,7 +873,12 @@ const alianca_local = ev({
   expires: 4,
   when: (c) => (c.p.party_id ? { rival: c.rng.pick(["o partido que você mais criticou", "o maior adversário do seu partido", "um partido envolvido em escândalo"]) } : null),
   title: () => "Aliança com o adversário?",
-  text: (c, b) => `A direção do ${c.party?.acronym ?? "partido"} quer fechar aliança com ${b.rival} nas próximas eleições em ${city(c)}. A base está revoltada. Você foi chamado(a) para votar na executiva.`,
+  text: (c, b) => {
+    const d = directory(c);
+    return d
+      ? `Metade da executiva ${d.adj} do ${c.party?.acronym ?? "partido"} quer fechar aliança com ${b.rival} nas próximas eleições ${d.place}. A base está revoltada. A votação empatou, e o desempate é seu, que preside.`
+      : `A direção do ${c.party?.acronym ?? "partido"} quer fechar aliança com ${b.rival} nas próximas eleições em ${city(c)}. A base está revoltada. Você foi chamado(a) para votar na executiva.`;
+  },
   opts: [
     { id: "favor", label: "Votar a favor: política é somar", tone: "neutral", run: (c, _b, fx) => {
       fx.standing(2);
@@ -899,8 +905,13 @@ const porta_voz = ev({
   cooldown: 300,
   expires: 5,
   when: (c) => (c.p.party_id && c.st.party_standing >= 30 ? { tema: c.rng.pick(["a reforma tributária", "a crise na segurança", "o escândalo do governo", "a eleição do ano que vem"]) } : null),
-  title: () => "Porta-voz do partido na TV",
-  text: (c, b) => `O ${c.party?.acronym ?? "partido"} quer você como porta-voz num programa de entrevistas sobre ${b.tema}. Ao vivo, com um apresentador conhecido por encurralar convidados.`,
+  title: (c) => (postRankOf(c) >= 2 ? "A presidência do partido na TV" : "Porta-voz do partido na TV"),
+  text: (c, b) => {
+    const d = directory(c);
+    return d
+      ? `Um programa de entrevistas quer ouvir a presidência ${d.adj} do ${c.party?.acronym ?? "partido"} sobre ${b.tema}. Ao vivo, com um apresentador conhecido por encurralar convidados. O que você disser vira a posição do partido ${d.place}.`
+      : `O ${c.party?.acronym ?? "partido"} quer você como porta-voz num programa de entrevistas sobre ${b.tema}. Ao vivo, com um apresentador conhecido por encurralar convidados.`;
+  },
   opts: [
     { id: "ir", label: "Topar e se preparar", tone: "bold", cost: () => ({ energy: 10 }), run: (c, _b, fx) => {
       fx.debate(2);
@@ -928,7 +939,7 @@ const outro_partido = ev({
   tags: ["PARTIDO", "BASTIDORES"],
   cooldown: 400,
   expires: 5,
-  when: (c) => (c.p.party_id && c.st.party_standing >= 25 && c.p.reputation >= 25 ? { outro: c.rng.pick(["um partido maior", "um partido em ascensão", "um partido com mais fundo eleitoral"]) } : null),
+  when: (c) => (c.p.party_id && c.st.party_standing >= 25 && c.p.reputation >= 25 && postRankOf(c) < 2 ? { outro: c.rng.pick(["um partido maior", "um partido em ascensão", "um partido com mais fundo eleitoral"]) } : null),
   title: () => "Um convite discreto",
   text: (c, b) => `Um dirigente de ${b.outro} chamou você para um café: "No ${c.party?.acronym ?? "seu partido"} você vai esperar dez anos na fila. Aqui, você é prioridade." Ninguém sabe dessa conversa — ainda.`,
   opts: [
@@ -958,7 +969,7 @@ const diretorio = ev({
   tags: ["PARTIDO"],
   cooldown: 500,
   expires: 5,
-  when: (c) => (c.p.party_id && c.st.party_standing >= 40 && !c.p.office_code ? {} : null),
+  when: (c) => (c.p.party_id && c.st.party_standing >= 40 && !c.p.office_code && !postRankOf(c) ? {} : null),
   title: () => "Eleição para a executiva municipal",
   text: (c) => `O ${c.party?.acronym ?? "partido"} vai renovar a executiva em ${city(c)}. Seus aliados querem você numa das vagas — tesouraria ou secretaria-geral.`,
   opts: [

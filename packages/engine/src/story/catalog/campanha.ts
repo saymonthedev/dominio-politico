@@ -1,13 +1,15 @@
 import { diffDays } from "../../calendar";
 import { respondToOffer } from "../../crime";
+import { directoryCovers } from "../../chapa";
 import { debateTheme, DEBATE_THEMES, geoName, settleDebateMoment } from "../../elections";
+import { partyPostOf } from "../../partypost";
 import { OFFICES } from "../../ruleset";
 import type { CandidacyRow, PersonRow } from "../../types";
 import { mainRival, projectList, segLabel, strongSegments, weakSegments } from "../campaign";
 import type { StoryCtx } from "../context";
 import type { EventDef } from "../def";
 import { canAct, partyLeader } from "../world";
-import { actor, bairro, brl, communityLeader, first, home, partyOf, pct, relWith, signed } from "./util";
+import { actor, bairro, brl, communityLeader, directory, first, home, partyOf, pct, relWith, signed } from "./util";
 
 /**
  * Campanha eleitoral: estratégia, pesquisas que se explicam, dinheiro (e a
@@ -348,6 +350,8 @@ const partido_corta_verba: EventDef = {
   when: (c) => {
     const cand = running(c);
     if (!cand || cand.campaign.fefc <= 0 || c.st.party_standing >= 40 || c.flag(`corte:${cand.id}`)) return null;
+    // ninguém corta a verba de quem preside o diretório da disputa
+    if (directory(c) && directoryCovers(c.p, partyPostOf(c.ctx.s, c.p, c.st)?.level, cand.geo)) return null;
     const left = cand.campaign.budget - cand.campaign.spent;
     const cut = Math.round(Math.min(left, cand.campaign.fefc * 0.4) / 100) * 100;
     if (cut < c.money(2000)) return null;

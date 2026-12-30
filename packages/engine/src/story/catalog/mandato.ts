@@ -3,7 +3,9 @@ import { OFFICES } from "../../ruleset";
 import { segLabel } from "../campaign";
 import type { StoryCtx } from "../context";
 import type { EventDef } from "../def";
-import { companyName, localOutlet } from "../world";
+import { genderOf, officeTitle } from "../../gender";
+import { pressFor } from "../press";
+import { companyName } from "../world";
 import { actor, bairro, brl, city, cityMayor, first, partyOf } from "./util";
 
 /**
@@ -249,16 +251,22 @@ const votacao_polemica: EventDef = {
   fallback: "ausente",
 };
 
+/** O veículo que procura o gabinete, do tamanho do cargo. */
+const outletOf = (c: StoryCtx) => {
+  const v = pressFor(c);
+  return { outlet: v.name, of: v.of };
+};
+
 const imprensa_cobra: EventDef = {
   id: "imprensa_cobra",
   kind: "DECISAO",
   tags: ["MANDATO", "IMPRENSA"],
   cooldown: 110,
   expires: 3,
-  when: (c) => (c.p.office_code ? { outlet: localOutlet(c.rng), what: c.rng.pick(["seus gastos com a cota parlamentar", "as viagens pagas pelo gabinete", "a contratação de assessores", "as diárias de viagem do último semestre"]) } : null),
+  when: (c) => (c.p.office_code ? { ...outletOf(c), what: c.rng.pick(["seus gastos com a cota parlamentar", "as viagens pagas pelo gabinete", "a contratação de assessores", "as diárias de viagem do último semestre"]) } : null),
   render: (c, b) => ({
     title: "A imprensa quer saber",
-    text: `A repórter da ${b.outlet} manda doze perguntas sobre ${b.what} e dá prazo até amanhã. Na redação, a pauta já tem título provisório.`,
+    text: `A repórter ${b.of ?? `da ${b.outlet}`} manda doze perguntas sobre ${b.what} e dá prazo até amanhã. Na redação, a pauta já tem título provisório.`,
     choices: [
       { id: "abrir", label: "Abrir todos os dados, com planilhas", hint: "Transparência total — inclusive do que você preferia não mostrar", tone: "safe" },
       { id: "nota", label: "Responder com uma nota genérica", tone: "neutral" },
@@ -277,7 +285,7 @@ const imprensa_cobra: EventDef = {
         return "Você abriu as planilhas. A repórter agradeceu — e começou a cruzar os nomes dos assessores com outras bases.";
       }
       fx.reputation(2.5);
-      return "Os dados não mostraram nada de errado. A matéria saiu com o título \"Vereador(a) abre as contas e vira exemplo\".";
+      return `Os dados não mostraram nada de errado. A matéria saiu com o título "${officeTitle(c.p.office_code!, genderOf(c.p))} abre as contas e vira exemplo".`;
     }
     if (choice === "nota") {
       fx.reputation(-1);

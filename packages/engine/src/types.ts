@@ -327,11 +327,14 @@ export interface ElectionRow {
 
 export interface CandidateResult {
   candidacy_id: string;
+  /** vazio para o suplente que ainda não tem ficha no mundo (ganha uma quando assume) */
   person_id: string;
   name: string;
   party_id: string;
   votes: number;
   share: number;
+  /** ficou na suplência (proporcionais) */
+  sub?: boolean;
 }
 
 export interface PartyListResult {

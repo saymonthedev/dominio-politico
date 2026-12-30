@@ -5,7 +5,7 @@ import { homeCityOf } from "./housing";
 import { inaugurationDate, OFFICES, type OfficeCode } from "./ruleset";
 import type { Ctx, WorldState } from "./state";
 import { storyOf } from "./story/state";
-import type { MembershipRow, PartyRow, PersonRow, PersonStateRow } from "./types";
+import type { MembershipRow, PersonRow, PersonStateRow } from "./types";
 
 /**
  * Cargo do jogador dentro do partido. Quem vence a eleição do diretório municipal
@@ -107,28 +107,20 @@ export function partyOfficersInScope(s: Pick<WorldState, "t">, p: PersonRow, lev
   return partyMembersInScope(s, p, level).filter((x) => ids.has(x.id));
 }
 
-/** Presidente que comanda o diretório onde a disputa acontece (para a convenção dar prioridade a quem ele indicar). */
-export function directoryPick(ctx: Ctx, party: PartyRow, geo: string): string | null {
-  for (const p of ctx.t.persons.values()) {
-    if (p.kind !== "PLAYER" || p.status !== "ACTIVE" || p.party_id !== party.id) continue;
-    const st = ctx.pstate(p.id);
-    const post = partyPostOf(ctx.s, p, st);
-    if (!post || post.level === "SECRETARIO") continue;
-    const flags = st?.story?.flags ?? {};
-    const pick = flags[`indicacao:${geo}`];
-    if (typeof pick !== "string") continue;
-    const covers = post.level === "PRES_NACIONAL" || (post.level === "PRES_ESTADUAL" && (geo === p.uf || geo.startsWith(p.uf) || ctx.s.cities?.get(geo)?.uf === p.uf)) || (post.level === "PRES_MUNICIPAL" && geo === homeCityOf(p));
-    if (covers) return pick;
-  }
-  return null;
-}
-
-/** Cargo que cada presidência de diretório indica: Presidência, governo do estado ou prefeitura. */
+/** Cargo principal que cada presidência de diretório indica: Presidência, governo do estado ou prefeitura (os outros estão em chapa.ts). */
 export function indicationOffice(level: PartyPostLevel): OfficeCode {
   return level === "PRES_NACIONAL" ? "PRESIDENTE" : level === "PRES_ESTADUAL" ? "GOVERNADOR" : "PREFEITO";
 }
 
-const TARGET: Partial<Record<OfficeCode, string>> = { PRESIDENTE: "a Presidência", GOVERNADOR: "o governo do estado", PREFEITO: "a prefeitura" };
+const TARGET: Record<OfficeCode, string> = {
+  PRESIDENTE: "a Presidência",
+  GOVERNADOR: "o governo do estado",
+  SENADOR: "o Senado",
+  DEP_FEDERAL: "a Câmara dos Deputados",
+  DEP_ESTADUAL: "a Assembleia Legislativa",
+  PREFEITO: "a prefeitura",
+  VEREADOR: "a Câmara Municipal",
+};
 const KIND_LABEL = { GERAL: "geral (presidente, governador, senador e deputados)", MUNICIPAL: "municipal (prefeito e vereador)" } as const;
 
 /**
@@ -136,10 +128,10 @@ const KIND_LABEL = { GERAL: "geral (presidente, governador, senador e deputados)
  * registrar (até o fim das convenções), o período da pré-candidatura e um aviso se a pessoa não
  * terá a idade mínima na posse (a convenção ignora quem não pode concorrer).
  */
-export function indicationNote(ctx: Ctx, level: PartyPostLevel, who: PersonRow, self: boolean): string {
-  const office = indicationOffice(level);
+export function indicationNote(ctx: Ctx, what: PartyPostLevel | OfficeCode, who: PersonRow, self: boolean): string {
+  const office = what in OFFICES ? (what as OfficeCode) : indicationOffice(what as PartyPostLevel);
   const rule = OFFICES[office];
-  const target = TARGET[office] ?? rule.name;
+  const target = TARGET[office];
   const upcoming = [...ctx.t.elections.values()].filter((e) => e.status !== "ENCERRADA" && ctx.date <= e.calendar.conventionEnd).sort((a, b) => a.year - b.year);
   const e = upcoming.find((x) => x.kind === rule.election);
   if (!e) {

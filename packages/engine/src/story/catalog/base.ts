@@ -1,9 +1,11 @@
 import { diffDays } from "../../calendar";
+import type { StoryCtx } from "../context";
 import type { EventDef } from "../def";
 import { vary } from "../def";
+import { PRESS_BOOST, pressFor, type PressLevel, pressOnAir } from "../press";
 import { nextSaturday } from "../time";
-import { companyName, findFigure, localOutlet, partyLeader, partyPeople } from "../world";
-import { actor, bairro, bestContact, brl, city, cityMayor, communityLeader, dayLabel, first, home, localPolitician, partiesNear, partyOf, relWith } from "./util";
+import { companyName, findFigure, partyLeader, partyPeople } from "../world";
+import { actor, bairro, bestContact, brl, cap, city, cityMayor, communityLeader, dayLabel, first, home, localPolitician, partiesNear, partyOf, relWith } from "./util";
 
 /**
  * Vida comum, comunidade, trabalho e imprensa local: o começo de tudo.
@@ -294,8 +296,8 @@ const projeto_repercute: EventDef = {
   chained: true,
   when: (c, d) => d ?? null,
   render: (c, b) => ({
-    title: "Seu nome no rádio",
-    text: `A ${localOutlet(c.rng)} fez uma matéria sobre o projeto do ${b.hood} e citou você duas vezes. No grupo do bairro, a mensagem mais compartilhada da semana tem sua foto.`,
+    title: "Seu nome na imprensa",
+    text: `${cap(pressFor(c).the)} fez uma matéria sobre o projeto do ${b.hood} e citou você duas vezes. No grupo do bairro, a mensagem mais compartilhada da semana tem sua foto.`,
     choices: [],
   }),
   resolve: (c, b, _choice, fx) => {
@@ -354,46 +356,73 @@ const lider_apresenta_partido: EventDef = {
 };
 
 // ---------------------------------------------------------------- imprensa e redes
+/** Assuntos da entrevista, do tamanho do veículo. */
+const AIR_TOPICS: Record<PressLevel, readonly string[]> = {
+  0: ["o transporte público", "a falta de vagas em creche", "a segurança no bairro", "o preço dos alimentos", "o lixo nas ruas"],
+  1: ["as filas nos hospitais do estado", "o estado das rodovias", "a segurança no interior", "o salário dos professores da rede estadual", "o preço da conta de luz"],
+  2: ["a reforma tributária", "os juros altos", "a segurança pública", "o preço dos alimentos", "a relação do governo com o Congresso"],
+};
+const pressLevel = (v: unknown): PressLevel => (Number(v) === 2 ? 2 : Number(v) === 1 ? 1 : 0);
+/** De quem cobrar numa entrevista: nunca do próprio governo. */
+const airTarget = (c: StoryCtx, level: PressLevel): string =>
+  level === 2 ? (c.p.office_code === "PRESIDENTE" ? "o Congresso" : "o governo federal") : level === 1 ? (c.p.office_code === "GOVERNADOR" ? "a Assembleia" : "o governo do estado") : c.p.office_code === "PREFEITO" ? "a Câmara de Vereadores" : "a prefeitura";
+
 const entrevista_radio: EventDef = {
   id: "entrevista_radio",
   kind: "OPORTUNIDADE",
   tags: ["IMPRENSA"],
   cooldown: 110,
   expires: 5,
-  when: (c) => (c.p.visibility >= 6 || c.st.activism >= 15 || c.p.party_id ? { outlet: localOutlet(c.rng), topic: c.rng.pick(["o transporte público", "a falta de vagas em creche", "a segurança no bairro", "o preço dos alimentos", "o lixo nas ruas"]) } : null),
+  when: (c) => {
+    if (c.p.visibility < 6 && c.st.activism < 15 && !c.p.party_id) return null;
+    const v = pressOnAir(c);
+    return { outlet: v.name, the: v.the, of: v.of, level: v.level, topic: c.rng.pick([...AIR_TOPICS[v.level]]) };
+  },
   weightFn: (c) => (c.phase ? 1.5 : 1),
-  render: (c, b) => ({
-    title: `Convite da ${b.outlet}`,
-    text: `O programa da manhã da ${b.outlet} quer ouvir você sobre ${b.topic} em ${city(c)}. São quinze minutos ao vivo, com ligação de ouvintes no final — e ouvinte de rádio não perdoa enrolação.`,
-    choices: [
-      { id: "propostas", label: "Ir e falar de soluções concretas", hint: "Seguro, se você estiver preparado(a)", tone: "safe", cost: { energy: 8 } },
-      { id: "criticar", label: "Ir e criticar a prefeitura sem rodeios", hint: "Mais repercussão; cria inimigos", tone: "bold", cost: { energy: 8 } },
-      { id: "recusar", label: "Recusar o convite", tone: "neutral" },
-    ],
-  }),
+  render: (c, b) => {
+    const level = pressLevel(b.level);
+    return {
+      title: level === 2 ? `${cap(String(b.the))} quer você ao vivo para o país` : `Convite ${b.of ?? `da ${b.outlet}`}`,
+      text:
+        level === 2
+          ? `O principal programa de entrevistas ${b.of} quer ouvir você sobre ${b.topic}. São vinte minutos em rede nacional, com três jornalistas na bancada e milhões de pessoas assistindo.`
+          : level === 1
+            ? `O jornal ${b.of} quer ouvir você sobre ${b.topic}. São quinze minutos ao vivo, transmitidos para o estado inteiro, com perguntas enviadas por mensagem.`
+            : `O programa da manhã ${b.of ?? `da ${b.outlet}`} quer ouvir você sobre ${b.topic} em ${city(c)}. São quinze minutos ao vivo, com ligação de ouvintes no final — e ouvinte de rádio não perdoa enrolação.`,
+      choices: [
+        { id: "propostas", label: "Ir e falar de soluções concretas", hint: "Seguro, se você estiver preparado(a)", tone: "safe", cost: { energy: 8 } },
+        { id: "criticar", label: `Ir e criticar ${airTarget(c, level)} sem rodeios`, hint: "Mais repercussão; cria inimigos", tone: "bold", cost: { energy: 8 } },
+        { id: "recusar", label: "Recusar o convite", tone: "neutral" },
+      ],
+    };
+  },
   resolve: (c, b, choice, fx) => {
     if (choice === "recusar") return "A produção chamou outra pessoa. O assunto seguiu sem você.";
     fx.energy(-8);
+    const level = pressLevel(b.level);
+    const k = PRESS_BOOST[level];
+    const where = level === 2 ? "entrevista em rede nacional" : level === 1 ? "entrevista na imprensa do estado" : "entrevista na rádio";
     const prepared = c.st.debate_prep / 100;
     if (choice === "propostas") {
-      if (c.roll(0.55 + c.competence * 0.25 + prepared * 0.2)) {
-        fx.reach(0.01);
+      if (c.roll(0.55 + c.competence * 0.25 + prepared * 0.2 - level * 0.05)) {
+        fx.reach(0.01 * k);
         fx.reputation(1.5);
-        fx.visibility(2);
-        if (c.cand) fx.momentum(0.02, "entrevista na rádio");
-        return "Você soou preparado(a). Um ouvinte ligou só para dizer que votaria em você \"se você fosse candidato(a)\".";
+        fx.visibility(2 * k);
+        if (c.cand) fx.momentum(0.02 + level * 0.005, where);
+        return level === 2 ? "Respostas claras, dados na ponta da língua. No dia seguinte, gente de outros estados comentava o seu nome." : "Você soou preparado(a). Um ouvinte ligou só para dizer que votaria em você \"se você fosse candidato(a)\".";
       }
-      fx.reach(0.005);
-      return "Uma ouvinte perguntou um dado que você não sabia. Você saiu pela tangente — e o apresentador notou.";
+      fx.reach(0.005 * k);
+      return level === 2 ? "Uma jornalista pediu um número que você não sabia. Você saiu pela tangente, e o trecho virou corte." : "Uma ouvinte perguntou um dado que você não sabia. Você saiu pela tangente — e o apresentador notou.";
     }
-    const mayor = cityMayor(c);
+    const target = airTarget(c, level);
+    const mayor = level === 0 && c.p.office_code !== "PREFEITO" ? cityMayor(c) : undefined;
     if (mayor) fx.rel(mayor.id, -8);
-    fx.reach(0.015);
-    fx.visibility(4);
+    fx.reach(0.015 * k);
+    fx.visibility(4 * k);
     if (c.roll(0.5 + c.charisma * 0.3)) {
       fx.reputation(1);
-      if (c.cand) fx.momentum(0.03, "críticas na rádio");
-      return `A entrevista virou assunto na cidade. ${mayor ? `${mayor.name} não gostou nada.` : "A prefeitura soltou nota."}`;
+      if (c.cand) fx.momentum(0.03, level ? where : "críticas na rádio");
+      return `A entrevista virou assunto ${level === 2 ? "no país" : level === 1 ? "no estado" : "na cidade"}. ${mayor ? `${mayor.name} não gostou nada.` : `${cap(target)} soltou nota.`}`;
     }
     fx.reputation(-1.5);
     return "Você subiu o tom e perdeu a medida. Choveram mensagens dizendo que você \"só sabe reclamar\".";

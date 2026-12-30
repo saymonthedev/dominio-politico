@@ -1,4 +1,5 @@
 import { OFFICES, UF_BY_CODE, canonicalGeo, capitalId, eraRules, geoName, isMunicipality, type CandidacyRow, type ElectionRow, type PollRow, type RaceRow } from "@dp/engine";
+import { ElectedList } from "@/components/game/ElectedList";
 import { Empty, GameHeader, Panel, Pill } from "@/components/game/Page";
 import { Icon } from "@/components/Icon";
 import { NavSelect } from "@/components/NavSelect";
@@ -248,6 +249,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                             </span>
                           ))}
                         </div>
+                        <ElectedList race={race} parties={pm} year={year} me={me.person.id} />
                       </div>
                     )}
 

@@ -32,6 +32,8 @@ import { fillVacancies } from "./vacancies";
 import { settleEndorsements, weeklySupportRequests } from "./apoio";
 import { partySwitchWindow, weeklyAgenda, yearlyRenewal } from "./npclife";
 import { creditPartyFunds, returnUnusedFunds } from "./partycampaign";
+import { monthlyInternal } from "./apoio-interno";
+import { registerSlate, settleSlate, slatePicks } from "./chapa";
 import { checkAchievements } from "./achievements";
 import { eraRules } from "./ruleset";
 import { scheduledElection } from "./bootstrap";
@@ -49,6 +51,7 @@ function electionCalendarDay(ctx: Ctx, e: ElectionRow): void {
     e.status = "PRE_CAMPANHA";
     ctx.save("elections", e);
     createRaces(ctx, e);
+    registerSlate(ctx, e);
     const era = eraRules(e.year);
     ctx.publish("ELECTION_CALENDAR", {
       facts: {
@@ -74,7 +77,10 @@ function electionCalendarDay(ctx: Ctx, e: ElectionRow): void {
     ctx.publish("ELECTION_CALENDAR", { facts: { title: "Começa o período de convenções partidárias", body: `Até ${cal.conventionEnd}, os partidos definem candidaturas e coligações.` } });
   }
   if (d === cal.conventionEnd) {
+    registerSlate(ctx, e);
+    const picks = slatePicks(ctx, e.kind);
     runConventions(ctx, e);
+    settleSlate(ctx, e, picks);
     creditPartyFunds(ctx, e);
     afterConventions(ctx, e);
   }
@@ -268,6 +274,7 @@ export function advanceDay(ctx: Ctx): void {
     step("secretariados", d, () => monthlyCabinets(ctx));
     step("conselho e cargos de confiança do mês", d, () => monthlyBetween(ctx));
     step("orçamentos de quem governa", d, () => monthlyBudgets(ctx));
+    step("apoio dentro dos partidos", d, () => monthlyInternal(ctx));
     step("finanças dos partidos", d, () => monthlyPartyFinances(ctx));
   }
   if (month(d) === 1 && day(d) === 2) step("renovação do ano", d, () => yearlyRenewal(ctx));

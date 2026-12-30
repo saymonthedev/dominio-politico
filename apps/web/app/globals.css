@@ -3475,3 +3475,69 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   .giftart.is-open .giftart__papel, .giftart.is-open .giftart__brilho { transition: none; }
   .giftnote, .giftnote:hover { transform: none; transition: none; }
 }
+
+/* ===================== Partido por dentro: apoio interno, chapa e executiva ===================== */
+.isup { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 22px; align-items: center; }
+.isup__total { display: grid; justify-items: center; align-content: center; gap: 2px; padding: 18px 10px; border-radius: 16px; background: var(--rebaixada); text-align: center; }
+.isup__total b { font-size: 2.3rem; line-height: 1; letter-spacing: -0.04em; }
+.isup__total span { font-size: .76rem; color: var(--apagado); }
+.isup__total--ok b { color: var(--mata); }
+.isup__total--warn b { color: var(--alerta); }
+.isup__total--bad b { color: var(--urgente); }
+.isup small.up, .isup__log b.up { color: var(--mata); }
+.isup small.down, .isup__log b.down { color: var(--urgente); }
+.isup__total small { font-weight: 700; font-size: .74rem; }
+.isup__what { list-style: none; margin: 18px 0 0; padding: 0; border-top: 1px solid var(--linha); }
+.isup__what li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 14px; padding: 9px 0; border-bottom: 1px solid var(--linha); font-size: .84rem; }
+.isup__what span:not(.pill) { color: var(--apagado); }
+.isup__what b { font-weight: 600; }
+.isup__h { margin: 18px 0 10px; font-size: .86rem; font-weight: 700; }
+.isup__ufs { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 6px; }
+.isup__ufs li { position: relative; display: flex; justify-content: space-between; align-items: baseline; padding: 7px 9px 10px; border-radius: 10px; background: var(--rebaixada); font-size: .8rem; overflow: hidden; }
+.isup__ufs span { font-weight: 700; }
+.isup__ufs b { font-size: .8rem; }
+.isup__ufs i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--faixa); }
+.isup__ufs .is-ok i { background: var(--mata); }
+.isup__ufs .is-bad i { background: var(--urgente); }
+.isup__log { margin-top: 14px; }
+.isup__log ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: .82rem; }
+.isup__log li { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; }
+.isup__log time { color: var(--apagado); font-size: .74rem; }
+.slate__when { margin: -6px 0 14px; }
+.slate { display: grid; gap: 16px; }
+.slate h3 { margin: 0 0 6px; font-size: .76rem; font-weight: 700; color: var(--apagado); }
+.slate ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.slate li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--rebaixada); }
+.slate li > div { min-width: 0; font-size: .9rem; }
+.slate li a { font-weight: 700; color: var(--tinta); text-decoration: none; margin-right: 8px; }
+.slate li a:hover { text-decoration: underline; }
+.slate li small { display: block; margin-top: 2px; font-size: .76rem; color: var(--apagado); line-height: 1.45; }
+.slate li > .pill { flex: none; background: var(--cartao); }
+.execs { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; }
+.execs li { display: flex; align-items: center; gap: 10px; }
+.execs li > i { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1.5px dashed var(--linha); }
+.execs li > div { min-width: 0; display: grid; line-height: 1.35; }
+.execs span { font-size: .74rem; color: var(--apagado); }
+.execs a, .execs b { font-size: .88rem; font-weight: 600; color: var(--tinta); text-decoration: none; }
+.execs a:hover { text-decoration: underline; }
+.execs .is-empty b { color: var(--apagado); font-weight: 500; }
+@media (max-width: 560px) {
+  .isup { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .isup__total { grid-template-columns: auto auto; justify-content: center; align-items: baseline; gap: 4px 10px; padding: 14px; }
+  .isup__log li { grid-template-columns: minmax(0, 1fr) auto; }
+  .isup__log time { grid-column: 1 / -1; }
+}
+
+/* eleitos e suplentes de uma disputa proporcional */
+.elist { margin-top: 14px; }
+.elist__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; align-items: start; }
+.elist h3 { margin: 0 0 8px; font-size: .78rem; font-weight: 700; color: var(--apagado); }
+.elist ol { list-style: none; margin: 0; padding: 0; }
+.elist li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 52px; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--linha); font-size: .84rem; }
+.elist li > span:first-child, .elist li small { color: var(--apagado); font-size: .76rem; }
+.elist li small { text-align: right; }
+.elist li a, .elist li b { font-weight: 600; color: var(--tinta); text-decoration: none; }
+.elist li a:hover { text-decoration: underline; }
+.elist li.is-me { background: color-mix(in srgb, var(--faixa) 12%, transparent); }
+.elist p { margin: 10px 0 0; }
+@media (max-width: 720px) { .elist__cols { grid-template-columns: minmax(0, 1fr); } }

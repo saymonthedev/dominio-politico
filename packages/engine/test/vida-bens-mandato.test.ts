@@ -195,7 +195,7 @@ describe("comando do partido", () => {
       npc.municipality = p.municipality;
       const m = [...state.t.memberships.values()].find((x) => x.person_id === npc.id && x.status === "ATIVA");
       if (m) m.role = "MEMBRO";
-      const r = act(state, p.id, "nomear_dirigente", { pessoa: npc.id });
+      const r = act(state, p.id, "nomear_dirigente", { pessoa: npc.id, cargo: "organizacao" });
       expect(r.ok, r.message).toBe(true);
       const r2 = act(state, p.id, "processo_expulsao", { pessoa: npc.id });
       expect(r2.ok, r2.message).toBe(true);

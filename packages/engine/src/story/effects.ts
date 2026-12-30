@@ -1,4 +1,5 @@
 import { relKey } from "../affiliation";
+import { internalOf, nudgeInternal, standingToSupport, type SupportGroup } from "../apoio-interno";
 import { bumpApproval } from "../approval";
 import { addDays } from "../calendar";
 import { createIllicitAct, type ActOptions } from "../crime";
@@ -129,7 +130,17 @@ export class Effects {
     if (!p.party_id) return;
     const before = st.party_standing;
     st.party_standing = clamp(st.party_standing + standingGain(before, v));
+    // quem dirige o partido: o que acontece com o prestígio respinga no apoio ao comando
+    standingToSupport(this.c.ctx.s, p, st, st.party_standing - before);
     this.add("prestigio", "prestígio no partido", st.party_standing - before);
+  }
+
+  /** apoio ao comando de quem tem cargo no partido (em todo o alcance do cargo ou só num estado e grupo) */
+  internal(v: number, opts: { uf?: string | null; group?: SupportGroup | null; text?: string } = {}): void {
+    const { p, st, ctx } = this.c;
+    if (!v || !internalOf(ctx.s, p, st, ctx.date)) return;
+    nudgeInternal(ctx.s, p, st, v, { ...opts, date: ctx.date });
+    this.add("interno", "apoio interno", v);
   }
 
   debate(v: number): void {

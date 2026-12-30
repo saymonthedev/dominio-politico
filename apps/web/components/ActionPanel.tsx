@@ -33,6 +33,7 @@ const ACTION_ICON: Record<string, string> = {
   // comando do partido
   reuniao_executiva: "users", campanha_filiacao: "flag", formacao_militancia: "book", nomear_dirigente: "plus", afastar_dirigente: "x",
   processo_expulsao: "gavel", orientar_bancada: "ballot", indicar_nome_partido: "star", negociar_alianca: "users",
+  reunir_grupo_partido: "users", conversar_filiado: "chat", visitar_liderancas: "pin", pedir_nomeacao_estado: "plus", retirar_nome_chapa: "x",
 };
 
 const CAT: Record<string, { icon: string; label: string; cls: string }> = {

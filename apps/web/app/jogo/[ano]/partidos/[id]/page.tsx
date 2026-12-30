@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
 import { PartyMark } from "@/components/PartyMark";
-import { AXES, AXIS_INFO, ENTRY_CULTURE_LABEL, OFFICES, partyPostOf, spectrumLabel, UFS, type FactionRow, type PersonRow, genderOf, personWord, officeTitle } from "@dp/engine";
+import { AXES, AXIS_INFO, Ctx, ENTRY_CULTURE_LABEL, executiveView, isPresident, partyPostOf, slateDeadline, slateView, spectrumLabel, supportView, UFS, type FactionRow, type PersonRow, genderOf, personWord, officeTitle } from "@dp/engine";
 import { ActionPanel } from "@/components/ActionPanel";
 import { actionsFor } from "@/lib/actions-view";
 import { Kpi, MeterRow, Panel, Pill } from "@/components/game/Page";
+import { ExecutivePanel, InternalSupportPanel, SlatePanel } from "@/components/game/PartyCommand";
 import { QuickAction } from "@/components/game/QuickAction";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { avatarOf } from "@/lib/avatar";
@@ -39,8 +40,13 @@ export default async function Page({ params }: { params: Promise<{ ano: string; 
   const topUfs = [...UFS].sort((a, b) => (party.territory[b.code] ?? 0) - (party.territory[a.code] ?? 0)).slice(0, 8);
   const fit = partyFits(state, state.t.persons.get(me.person.id) ?? me.person, me.state).find((f) => f.party.id === id);
   const mine = me.person.party_id === id;
-  const post = mine ? partyPostOf(state, state.t.persons.get(me.person.id) ?? me.person, me.state) : null;
+  const self = state.t.persons.get(me.person.id) ?? me.person;
+  const post = mine ? partyPostOf(state, self, me.state) : null;
   const command = post ? actionsFor(state, me.person.id, ["COMANDO"]) : [];
+  // quem dirige vê o próprio apoio; quem preside, também a chapa e a executiva
+  const support = post ? supportView(state, self, me.state) : null;
+  const slate = isPresident(post?.level) ? slateView(new Ctx(state, "view"), self, me.state) : null;
+  const executive = slate ? executiveView(state, self, me.state) : null;
 
   return (
     <>
@@ -80,11 +86,13 @@ export default async function Page({ params }: { params: Promise<{ ano: string; 
 
       <div className="ggrid ggrid--main">
         <div className="gstack">
+          {support && <InternalSupportPanel v={support} party={party.acronym} />}
           {post && (
             <Panel title="Comando do partido" icon="flag" tone="gold" aside={<Pill tone="gold">{post.label}</Pill>}>
               <ActionPanel year={year} actions={command} empty="Nada para comandar agora." />
             </Panel>
           )}
+          {slate && <SlatePanel slate={slate} deadline={slateDeadline(state)} year={year} />}
 
           <Panel title="Quadros conhecidos" icon="users" aside={<span className="muted small">{players.length ? `${players.length} jogador(es) e ` : ""}{people.length - players.length} mais influentes</span>}>
             <div className="people">
@@ -120,6 +128,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string; 
         </div>
 
         <div className="gstack">
+          {executive && <ExecutivePanel rows={executive} year={year} color={party.color} />}
           <Panel title="Como entrar" icon="flag">
             <p className="small" style={{ marginTop: 0 }}>{ENTRY_CULTURE_LABEL[party.entry_culture]}</p>
             {fit && !me.person.party_id && <MeterRow label="Chance de aprovar sua filiação agora" value={fit.chance * 100} tone="ok" />}

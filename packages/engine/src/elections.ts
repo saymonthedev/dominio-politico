@@ -6,9 +6,9 @@ import { activeCities, cityName, snapshotTerritory } from "./cities";
 import { ideologyAffinity } from "./ideology";
 import { isReal } from "./news/policy";
 import { POLL_INSTITUTES } from "./news/outlets";
-import { spawnProceduralCadre } from "./npc";
+import { namesInUse, spawnProceduralCadre } from "./npc";
 import { isPlayerLed } from "./partyfounding";
-import { directoryPick } from "./partypost";
+import { backedBy, directoryPick, slatePicks } from "./chapa";
 import { rngFor, Rng } from "./rng";
 import { eraRules, inaugurationDate, OFFICES, officesForElection, senateSeatsForYear, termEnd, type OfficeCode } from "./ruleset";
 import type { Ctx, WorldState } from "./state";
@@ -16,7 +16,7 @@ import { askWhichMandate, isExecutive, leaveOtherMandates, setPresident, storeVi
 import { ufShares, type Contender } from "./support";
 import type { CampaignState, CandidacyRow, CandidateResult, DebateRow, ElectionRow, MandateRow, PartyListResult, PartyRow, PersonRow, RaceRow, VoterSegmentRow } from "./types";
 import { ballotNumber } from "./ticket";
-import type { StoredSuplente } from "./vacancies";
+import { type StoredSuplente, suplenteName, suplentesShown } from "./vacancies";
 import { reflexBlock } from "./kin";
 
 export const emptyCampaign = (): CampaignState => ({
@@ -327,6 +327,11 @@ export function runConventions(ctx: Ctx, e: ElectionRow): void {
     busy.set(m.person_id, [...(busy.get(m.person_id) ?? []), m]);
   }
 
+  // nomes indicados por jogadores que presidem diretórios (chapa.ts): a convenção pesa conforme o
+  // apoio de quem indicou, e quem foi indicado para um cargo não é escolhido para outro
+  const picks = slatePicks(ctx, e.kind);
+  const reserved = new Map(picks.filter((x) => OFFICES[x.office].system === "MAJORITARIO").map((x) => [x.id, `${e.id}:${x.office}:${x.geo}`]));
+
   for (const race of races) {
     const rule = OFFICES[race.office_code];
     const posse = inaugurationDate(race.office_code, e.year);
@@ -339,9 +344,11 @@ export function runConventions(ctx: Ctx, e: ElectionRow): void {
         // partido presidido por jogador: quem decide a chapa é a presidência
         const led = !!party && isPlayerLed(ctx, party);
         const elig = checkEligibility(ctx, p, race.office_code, race.geo, e);
-        const approved = elig.ok && (led || st.party_standing >= 20);
+        // nome fechado por quem preside o diretório: passa conforme o apoio da presidência ali
+        const backed = led ? undefined : backedBy(picks, c);
+        const approved = elig.ok && (led || st.party_standing >= 20 || (!!backed && rng.chance(Math.min(0.98, 0.45 + backed.support / 150))));
         c.status = approved ? "HOMOLOGADA" : "INDEFERIDA";
-        c.note = approved ? (led ? "Chapa definida pela presidência do partido" : "Indicação aprovada em convenção") : elig.ok ? "A convenção não incluiu seu nome na chapa (pouco espaço no partido)." : elig.reasons.join(" ");
+        c.note = approved ? (led ? "Chapa definida pela presidência do partido" : backed ? "Nome da presidência do diretório, aprovado em convenção" : "Indicação aprovada em convenção") : elig.ok ? (backed ? "A convenção barrou o nome: a oposição interna votou contra a direção." : "A convenção não incluiu seu nome na chapa (pouco espaço no partido).") : elig.reasons.join(" ");
         if (approved) {
           p.stage = "CANDIDATO";
           ctx.save("persons", p);
@@ -372,6 +379,11 @@ export function runConventions(ctx: Ctx, e: ElectionRow): void {
       const party = ctx.t.parties.get(c.party_id);
       if (party && !running.includes(party)) running.push(party);
     }
+    // e o partido em que a presidência do diretório fechou um nome para esta disputa
+    for (const x of picks) {
+      const party = x.office === race.office_code && x.geo === race.geo ? ctx.t.parties.get(x.party) : undefined;
+      if (party && party.status === "ATIVO" && !running.includes(party) && !isPlayerLed(ctx, party) && ctx.person(x.id)?.kind === "FICTIONAL_GENERATED") running.push(party);
+    }
     let ballot = 0;
     // cidades do interior: candidatos locais (as capitais usam quadros da UF)
     const localRace = isMunicipality(race.geo) && !isCapital(race.geo);
@@ -379,6 +391,8 @@ export function runConventions(ctx: Ctx, e: ElectionRow): void {
       ballot++;
       const uf = ufOfGeo(race.geo);
       const led = isPlayerLed(ctx, party);
+      const mine = directoryPick(picks, party, race.geo, race.office_code);
+      const weightOf = (id: string) => mine.find((x) => x.id === id)?.weight ?? 0;
       const pool = [...ctx.t.persons.values()].filter(
         (p) =>
           !led &&
@@ -386,13 +400,13 @@ export function runConventions(ctx: Ctx, e: ElectionRow): void {
           p.kind !== "PLAYER" &&
           p.status === "ACTIVE" &&
           !taken.has(p.id) &&
+          (reserved.get(p.id) ?? race.id) === race.id &&
           !(busy.get(p.id) ?? []).some((m) => OFFICES[m.office_code].rank >= rule.rank && m.end_on > posse) &&
-          (race.geo === "BR" ? p.tier <= 2 : localRace ? canonicalGeo(p.municipality) === race.geo : p.uf === uf) &&
+          (race.geo === "BR" ? p.tier <= 2 || weightOf(p.id) > 0 : localRace ? canonicalGeo(p.municipality) === race.geo : p.uf === uf) &&
           checkEligibility(ctx, p, race.office_code, race.geo, e).ok,
       );
-      // o presidente do diretório (jogador) pode ter indicado um nome: a convenção segue
-      const pick = directoryPick(ctx, party, race.geo);
-      const scored = pool.map((p) => ({ p, s: candidateScore(ctx, p, race.office_code, race.geo, rng) + (pick === p.id ? 300 : 0) }));
+      // o presidente do diretório (jogador) pode ter indicado um nome: a convenção segue se ele tiver apoio
+      const scored = pool.map((p) => ({ p, s: candidateScore(ctx, p, race.office_code, race.geo, rng) + weightOf(p.id) }));
       const players = (preByRace.get(race.id) ?? []).filter((c) => c.party_id === party.id);
       for (const pc of players) {
         const p = ctx.person(pc.person_id)!;
@@ -405,7 +419,7 @@ export function runConventions(ctx: Ctx, e: ElectionRow): void {
           continue;
         }
         // no partido de jogador: a pré-candidatura do presidente vem primeiro, depois outros jogadores, depois as indicações
-        const priority = led ? (p.id === party.president_id ? 1000 : p.kind === "PLAYER" ? 500 : 0) : pick === p.id ? 300 : 0;
+        const priority = led ? (p.id === party.president_id ? 1000 : p.kind === "PLAYER" ? 500 : 0) : weightOf(p.id);
         // sucessor indicado por quem tem o cargo e apoios declarados (apoio.ts) pesam na convenção
         const backing = (pc.campaign.apoios ?? []).filter((a) => ctx.person(a.id)?.status === "ACTIVE");
         const endorsed = Math.min(400, backing.reduce((sum, a) => sum + (a.kind === "SUCESSOR" ? 250 : 40), 0));
@@ -1021,7 +1035,9 @@ export function runProportional(ctx: Ctx, e: ElectionRow, race: RaceRow): void {
   const parties = [...ctx.t.parties.values()].filter((p) => p.status === "ATIVO" && (p.territory[uf] ?? 0) > 0.005);
   const playerCands = [...ctx.t.candidacies.values()].filter((c) => c.race_id === race.id && c.status === "HOMOLOGADA");
   const contenders: Contender[] = parties.map((p) => {
-    const boost = playerCands.filter((c) => c.party_id === p.id).reduce((s, c) => s + 0.05 + c.campaign.momentum * 0.1, 0);
+    // nomes de personagens fechados pela direção de um partido grande já fazem parte da força dele: somam pouco
+    const own = isPlayerLed(ctx, p);
+    const boost = playerCands.filter((c) => c.party_id === p.id).reduce((s, c) => s + (c.is_player || own ? 0.05 : 0.012) + c.campaign.momentum * 0.1, 0);
     return {
       id: p.id,
       ideology: p.ideology,
@@ -1084,6 +1100,11 @@ export function runProportional(ctx: Ctx, e: ElectionRow, race: RaceRow): void {
   const electedIds: string[] = [];
   // votos individuais de quem se elegeu e do jogador (para a apuração e a tela de eleições)
   const individuals: CandidateResult[] = [];
+  // e dos suplentes de cada partido que fez cadeira, na ordem dos votos (sugestão do jogador Khyu Araújo)
+  const subs: CandidateResult[] = [];
+  const waiting: StoredSuplente[] = [];
+  // suplente sem ficha: a posição dele na lista do partido (o nome sai no fim, com todos os eleitos já no mundo)
+  const places = new Map<CandidateResult, number>();
   for (const party of parties) {
     const won = partySeats.get(party.id) ?? 0;
     const named: Array<{ id: string; strength: number; isPlayer: boolean; candidacy?: CandidacyRow }> = [];
@@ -1114,6 +1135,7 @@ export function runProportional(ctx: Ctx, e: ElectionRow, race: RaceRow): void {
     // chegou a ter 21 deputados federais eleitos para 22 cadeiras)
     const minIndividual = e.year >= 2016 && all.filter((x) => x.votes >= qe * 0.1).length >= won ? qe * 0.1 : 0;
     let filled = 0;
+    let unnamed = 0;
     for (const entry of all) {
       const winsSeat = filled < won && entry.votes >= minIndividual;
       if (winsSeat) filled++;
@@ -1125,7 +1147,8 @@ export function runProportional(ctx: Ctx, e: ElectionRow, race: RaceRow): void {
         ctx.save("candidacies", c);
         const p = ctx.person(c.person_id)!;
         if (winsSeat) createMandate(ctx, p, race.office_code, race.geo, e);
-        individuals.push({ candidacy_id: c.id, person_id: p.id, name: p.name, party_id: party.id, votes: c.votes, share: c.vote_share });
+        (winsSeat || c.is_player ? individuals : subs).push({ candidacy_id: c.id, person_id: p.id, name: p.name, party_id: party.id, votes: c.votes, share: c.vote_share, ...(winsSeat ? {} : { sub: true }) });
+        if (!winsSeat && !c.is_player && won > 0) waiting.push({ id: p.id, party: party.id, votes: c.votes, after: unnamed });
         afterElection(ctx, p, winsSeat, race);
         ctx.notify(p.id, winsSeat ? "VOCÊ FOI ELEITO(A)!" : "Suplência", `${OFFICES[race.office_code].name} em ${geoName(race.geo, ctx.s)}: ${Math.round(entry.votes).toLocaleString("pt-BR")} votos. O ${party.acronym} fez ${won} cadeira(s).`, "/jogo/carreira");
         if (winsSeat) electedIds.push(p.id);
@@ -1144,6 +1167,20 @@ export function runProportional(ctx: Ctx, e: ElectionRow, race: RaceRow): void {
           individuals.push({ candidacy_id: `${race.id}:${p.id}`, person_id: p.id, name: p.name, party_id: party.id, votes: Math.round(entry.votes), share: Math.round((entry.votes / valid) * 10000) / 100 });
           electedIds.push(p.id);
         }
+      } else if (won > 0) {
+        const p = entry.id.startsWith("abs_") ? undefined : ctx.person(entry.id);
+        const row: CandidateResult = {
+          candidacy_id: `${race.id}:${p?.id ?? `${party.id}:s${unnamed}`}`,
+          person_id: p?.id ?? "",
+          name: p?.name ?? "",
+          party_id: party.id,
+          votes: Math.round(entry.votes),
+          share: Math.round((entry.votes / valid) * 10000) / 100,
+          sub: true,
+        };
+        subs.push(row);
+        if (p) waiting.push({ id: p.id, party: party.id, votes: row.votes, after: unnamed });
+        else places.set(row, unnamed++);
       }
     }
   }
@@ -1151,9 +1188,19 @@ export function runProportional(ctx: Ctx, e: ElectionRow, race: RaceRow): void {
     .map((p) => ({ party_id: p.id, votes: Math.round(partyVotes.get(p.id) ?? 0), share: Math.round(((partyVotes.get(p.id) ?? 0) / valid) * 10000) / 100, seats: partySeats.get(p.id) ?? 0 }))
     .filter((r) => r.votes > 0)
     .sort((a, b) => b.seats - a.seats || b.votes - a.votes);
-  // os mais votados (e sempre o jogador), para não pesar a disputa com centenas de nomes
-  const ranked = individuals.sort((a, b) => b.votes - a.votes);
-  const shown = [...ranked.slice(0, 30), ...ranked.slice(30).filter((r) => playerCands.some((c) => c.id === r.candidacy_id))];
+  // todos os eleitos, do mais votado ao menos, e os primeiros suplentes (sempre com os jogadores)
+  const byVotes = (a: CandidateResult, b: CandidateResult) => b.votes - a.votes;
+  const won = individuals.filter((r) => !r.sub).sort(byVotes);
+  const lost = individuals.filter((r) => r.sub);
+  const next = subs.sort(byVotes).slice(0, suplentesShown(race.office_code, seats));
+  const used = new Set(namesInUse(ctx));
+  for (const row of next) {
+    const pos = places.get(row);
+    if (pos === undefined) continue;
+    row.name = suplenteName(ctx.world.seed, race.id, row.party_id, pos, used);
+    used.add(row.name);
+  }
+  const shown = [...won, ...[...lost, ...next].sort(byVotes)];
   race.results.first = { candidates: shown, parties: partyResults, turnout: Math.round(t), invalid: Math.round(t - valid), valid: Math.round(valid) };
   race.results.elected = electedIds;
   race.status = "ENCERRADA";
@@ -1162,10 +1209,18 @@ export function runProportional(ctx: Ctx, e: ElectionRow, race: RaceRow): void {
   summary[`${race.office_code}:${race.geo}`] = Object.fromEntries(partyResults.filter((r) => r.seats > 0).map((r) => [r.party_id, r.seats]));
   e.summary.pendingSeats = summary;
   // jogadores suplentes, do mais votado ao menos: assumem a cadeira do partido que vagar (vacancies.ts)
-  const suplentes = playerCands.filter((c) => c.status === "SUPLENTE").sort((a, b) => b.votes - a.votes);
+  // e, depois deles, os nomes do mundo que ficaram na suplência (dois por partido)
+  const suplentes: StoredSuplente[] = playerCands.filter((c) => c.is_player && c.status === "SUPLENTE").sort((a, b) => b.votes - a.votes).map((c) => ({ id: c.person_id, party: c.party_id, votes: c.votes }));
+  const perParty = new Map<string, number>();
+  for (const s of waiting) {
+    const n = perParty.get(s.party ?? "") ?? 0;
+    if (n >= 2) continue;
+    perParty.set(s.party ?? "", n + 1);
+    suplentes.push(s);
+  }
   if (suplentes.length) {
     const stored = (e.summary.suplentes as Record<string, StoredSuplente[]> | undefined) ?? {};
-    stored[`${race.office_code}:${race.geo}`] = suplentes.map((c) => ({ id: c.person_id, party: c.party_id, votes: c.votes }));
+    stored[`${race.office_code}:${race.geo}`] = suplentes;
     e.summary.suplentes = stored;
   }
   ctx.save("elections", e);

@@ -1,6 +1,7 @@
 import { cityNow } from "../../cities";
-import { canonicalGeo } from "../../geo";
+import { canonicalGeo, UF_BY_CODE } from "../../geo";
 import { homeCityOf } from "../../housing";
+import { isPresident, partyPostOf, postRank } from "../../partypost";
 import { rngFor } from "../../rng";
 import { OFFICES } from "../../ruleset";
 import type { PartyRow, PersonRow } from "../../types";
@@ -134,6 +135,26 @@ export function bestContact(c: StoryCtx, min = 25, filter: (p: PersonRow) => boo
     score = r.score;
   }
   return best;
+}
+
+/** Posição do personagem na direção do partido: 0 sem cargo, 1 secretaria, 2 presidência municipal, 3 estadual, 4 nacional. */
+export function postRankOf(c: StoryCtx): number {
+  return postRank(partyPostOf(c.ctx.s, c.p, c.st)?.level);
+}
+
+/** O diretório que o personagem preside, com as palavras certas para cada nível (null para quem não preside). */
+export function directory(c: StoryCtx): { rank: number; adj: string; place: string; people: string; court: string; above: string | null } | null {
+  const level = partyPostOf(c.ctx.s, c.p, c.st)?.level;
+  if (!isPresident(level)) return null;
+  const state = UF_BY_CODE[c.p.uf]?.name ?? c.p.uf;
+  if (level === "PRES_NACIONAL") return { rank: 4, adj: "nacional", place: "no Brasil", people: "presidentes de diretórios estaduais", court: "TSE", above: null };
+  if (level === "PRES_ESTADUAL") return { rank: 3, adj: "estadual", place: `em ${state}`, people: "presidentes de diretórios municipais", court: "TRE", above: "a executiva nacional" };
+  return { rank: 2, adj: "municipal", place: `em ${city(c)}`, people: "coordenadores de bairro", court: "TRE", above: "a executiva estadual" };
+}
+
+/** Primeira letra maiúscula. */
+export function cap(s: string): string {
+  return s ? s[0].toLocaleUpperCase("pt-BR") + s.slice(1) : s;
 }
 
 /** Texto curto de um valor com sinal ("+3,2" / "−1,5"). */

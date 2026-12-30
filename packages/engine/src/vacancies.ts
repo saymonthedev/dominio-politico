@@ -2,7 +2,9 @@ import { formatDatePt, year } from "./calendar";
 import { isJailed } from "./crime";
 import { geoName, ufOfGeo } from "./elections";
 import { UF_BY_CODE } from "./geo";
-import { spawnProceduralCadre } from "./npc";
+import { generateName } from "./names";
+import { namesInUse, spawnProceduralCadre } from "./npc";
+import { rngFor } from "./rng";
 import { inaugurationDate, OFFICES, type OfficeCode } from "./ruleset";
 import type { Ctx } from "./state";
 import type { ElectionRow, MandateRow, PersonRow } from "./types";
@@ -39,6 +41,25 @@ export interface StoredSuplente {
   votes?: number;
   /** Senado: de quem é suplente */
   of?: string;
+  /** personagem do mundo: quantos nomes do partido estão na frente dele na lista (jogador não tem: vem primeiro) */
+  after?: number;
+}
+
+/** Suplentes guardados na lista de uma disputa, conforme as cadeiras: 30 nomes para a Câmara, 10 além dos eleitos na Assembleia. */
+export function suplentesShown(office: OfficeCode, seats: number): number {
+  return office === "DEP_FEDERAL" ? Math.max(8, Math.min(12, 30 - seats)) : office === "DEP_ESTADUAL" ? 10 : 8;
+}
+
+/**
+ * Nome do suplente que ainda não tem ficha no mundo: sai sempre igual da semente, da disputa, do
+ * partido e da posição na lista (e pula nomes que alguém já usa). A tela de eleições mostra o nome e,
+ * quando a vaga abre, é ele quem assume.
+ */
+export function suplenteName(seed: string, raceId: string, partyId: string, pos: number, taken?: ReadonlySet<string>): string {
+  const pick = (i: number) => generateName(rngFor(seed, "suplente", i, `${raceId}:${partyId}:${pos}`));
+  let name = pick(0);
+  for (let i = 1; i < 12 && taken?.has(name); i++) name = pick(i);
+  return name;
 }
 
 /** Uma legislatura em curso: as cadeiras de uma casa que tomaram posse no mesmo dia. */
@@ -255,8 +276,12 @@ export function fillVacancies(ctx: Ctx): number {
       const partyId = short[0]?.id ?? strongestParty(ctx, ufOfGeo(h.geo), have);
       const party = partyId ? ctx.t.parties.get(partyId) : undefined;
       if (!party) break;
-      // o jogador suplente mais votado do partido nessa disputa; sem ele, o próximo nome da lista
-      const player = h.office === "SENADOR" ? undefined : stored.filter((s) => s.party === party.id).map((s) => ctx.person(s.id)).find((p) => canTakeSeat(ctx, p, h, inHouse) && p.party_id === party.id);
+      // o jogador suplente mais votado do partido nessa disputa; sem ele, o próximo nome da lista: quem
+      // já existe no mundo ou o suplente sem ficha, com o nome que a tela de eleições mostrou
+      const calls = (h.election?.summary.chamados as Record<string, Record<string, number>> | undefined)?.[h.key]?.[party.id] ?? 0;
+      const line = h.office === "SENADOR" ? [] : stored.filter((s) => s.party === party.id);
+      const able = (list: StoredSuplente[]) => list.map((s) => ctx.person(s.id)).find((p) => canTakeSeat(ctx, p, h, inHouse) && p.party_id === party.id);
+      const player = able(line.filter((s) => s.after === undefined)) ?? able(line.filter((s) => s.after !== undefined && s.after <= calls));
       const uf = ufOfGeo(h.geo);
       const p =
         player ??
@@ -269,7 +294,14 @@ export function fillVacancies(ctx: Ctx): number {
           ageRange: [28, 62],
           reputation: 45,
           tier: h.office === "VEREADOR" || h.office === "DEP_ESTADUAL" ? 3 : 2,
+          name: h.election && h.office !== "SENADOR" ? suplenteName(ctx.world.seed, `${h.election.id}:${h.key}`, party.id, calls, namesInUse(ctx)) : undefined,
         });
+      if (!player && h.election && h.office !== "SENADOR") {
+        const all = (h.election.summary.chamados as Record<string, Record<string, number>> | undefined) ?? {};
+        all[h.key] = { ...(all[h.key] ?? {}), [party.id]: calls + 1 };
+        h.election.summary.chamados = all;
+        ctx.save("elections", h.election);
+      }
       if (!player) {
         const st = ctx.pstate(p.id);
         if (st) {

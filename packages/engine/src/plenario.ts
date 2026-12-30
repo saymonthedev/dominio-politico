@@ -5,8 +5,10 @@ import { geoName, ufOfGeo } from "./elections";
 import { genderOf, officeTitle } from "./gender";
 import { isCapital, ofState, UF_BY_CODE } from "./geo";
 import { ideologyAffinity, type Axis } from "./ideology";
+import { homeCityOf } from "./housing";
 import { ensureState } from "./npc";
-import { partyPostOf } from "./partypost";
+import { nudgeInternal, obedience, supportIn } from "./apoio-interno";
+import { isPresident, partyPostOf, type PartyPostLevel } from "./partypost";
 import { OFFICES, type OfficeCode } from "./ruleset";
 import type { Ctx } from "./state";
 import { leaveExecutive, type Heir } from "./sucessao";
@@ -95,14 +97,34 @@ export function chamberSeats(ctx: Ctx, chamber: string): Array<{ party: PartyRow
   return out;
 }
 
-/** Orientação de bancada dada pelo jogador que preside o partido nacionalmente (nas flags da história). */
-function playerOrientation(ctx: Ctx, partyId: string, billId: string): VoteChoice | null {
+/** Presidência que orienta a bancada em cada Casa: a nacional no Congresso, a estadual na Assembleia e a municipal na Câmara Municipal. */
+export function chamberCommand(chamber: string): PartyPostLevel {
+  return chamber === CHAMBER_CAMARA || chamber === CHAMBER_SENADO ? "PRES_NACIONAL" : chamber.startsWith("ASSEMBLEIA:") ? "PRES_ESTADUAL" : "PRES_MUNICIPAL";
+}
+
+/** Casas cuja bancada esta pessoa orienta, pelo cargo no partido. */
+export function commandedChambers(ctx: Ctx, p: PersonRow, st: PersonStateRow | undefined): string[] {
+  const level = partyPostOf(ctx.s, p, st)?.level;
+  if (!isPresident(level)) return [];
+  return level === "PRES_NACIONAL" ? [CHAMBER_CAMARA, CHAMBER_SENADO] : [level === "PRES_ESTADUAL" ? `ASSEMBLEIA:${p.uf}` : `MUNICIPAL:${homeCityOf(p)}`];
+}
+
+/** Projetos em pauta nas Casas que a pessoa orienta e onde o partido tem bancada. */
+export function orientableBills(ctx: Ctx, p: PersonRow, st: PersonStateRow | undefined): BillRow[] {
+  const chambers = commandedChambers(ctx, p, st).filter((c) => chamberSeats(ctx, c).some((x) => x.party.id === p.party_id));
+  return [...ctx.t.bills.values()].filter((b) => b.status === "TRAMITANDO" && !isImpeachment(b) && chambers.includes(b.chamber)).sort((a, b) => a.vote_on.localeCompare(b.vote_on));
+}
+
+/** Orientação de bancada dada pelo jogador que preside o partido no nível da Casa (nas flags da história), com o apoio que ele tem ali. */
+function playerOrientation(ctx: Ctx, partyId: string, bill: Pick<BillRow, "id" | "chamber">): { vote: VoteChoice; by: PersonRow; loyal: number } | null {
   for (const p of ctx.t.persons.values()) {
     if (p.kind !== "PLAYER" || p.status !== "ACTIVE" || p.party_id !== partyId) continue;
     const st = ctx.pstate(p.id);
-    if (partyPostOf(ctx.s, p, st)?.level !== "PRES_NACIONAL") continue;
-    const v = st?.story?.flags[`orientacao:${billId}`];
-    if (v === "SIM" || v === "NAO") return v;
+    const v = st?.story?.flags[`orientacao:${bill.id}`];
+    if ((v !== "SIM" && v !== "NAO") || !commandedChambers(ctx, p, st).includes(bill.chamber)) continue;
+    const party = ctx.t.parties.get(partyId);
+    const loyal = obedience(supportIn(ctx.s, p, st, bill.chamber.split(":")[1] ?? "BR")) * (0.72 + 0.35 * (party?.discipline ?? 0.75));
+    return { vote: v, by: p, loyal: Math.max(0.3, Math.min(0.99, loyal)) };
   }
   return null;
 }
@@ -131,13 +153,12 @@ function runVote(ctx: Ctx, bill: BillRow, kind: VoteKind, step: string, support:
   const absentRate = kind === "IMPEACHMENT" ? 0.02 : 0.05;
   const parties: VotePanelParty[] = [];
   for (const { party, seats: n } of seats) {
-    let s = support(party);
-    const forced = kind === "IMPEACHMENT" ? null : playerOrientation(ctx, party.id, bill.id);
-    if (forced === "SIM") s = 0.9;
-    else if (forced === "NAO") s = 0.1;
+    const s = support(party);
+    const led = kind === "IMPEACHMENT" ? null : playerOrientation(ctx, party.id, bill);
     const mine = byParty.get(party.id) ?? [];
-    const row: VotePanelParty = { id: party.id, acronym: party.acronym, seats: n, yes: 0, no: 0, abstain: 0, absent: 0, orientation: forced ?? (Math.abs(s - 0.5) < 0.08 ? "LIBERADA" : s > 0.5 ? "SIM" : "NAO") };
-    const p = party.discipline * (s > 0.5 ? 1 : 0) + (1 - party.discipline) * s;
+    const row: VotePanelParty = { id: party.id, acronym: party.acronym, seats: n, yes: 0, no: 0, abstain: 0, absent: 0, orientation: led?.vote ?? (Math.abs(s - 0.5) < 0.08 ? "LIBERADA" : s > 0.5 ? "SIM" : "NAO") };
+    // com orientação de um jogador: quem apoia a presidência segue; o resto vota pela própria cabeça
+    const p = led ? led.loyal * (led.vote === "SIM" ? 1 : 0) + (1 - led.loyal) * s : party.discipline * (s > 0.5 ? 1 : 0) + (1 - party.discipline) * s;
     for (let i = mine.length; i < n; i++) {
       const r = rng.float();
       if (r < absentRate) row.absent++;
@@ -224,6 +245,7 @@ function voteBill(ctx: Ctx, bill: BillRow): void {
   bill.votes = { ...bill.votes, yes: panel.yes, no: panel.no, abstain: panel.abstain, panels };
   const govNote = bill.gov_position === 0 ? (federal ? "O governo liberou a bancada." : "") : (bill.gov_position > 0) === panel.approved ? "Vitória do governo no plenário." : "Derrota para o governo no plenário.";
   notifyMembers(ctx, panel, bill.title);
+  orientationResult(ctx, bill, panel);
   if (panel.approved && atCamara) {
     // segue para o Senado: nova votação, com os senadores
     bill.chamber = CHAMBER_SENADO;
@@ -248,6 +270,28 @@ function voteBill(ctx: Ctx, bill: BillRow): void {
   });
 }
 
+/** Quem orientou a bancada fica sabendo quantos seguiram; bancada desobediente desgasta a presidência. */
+function orientationResult(ctx: Ctx, bill: BillRow, panel: VotePanel): void {
+  for (const row of panel.parties) {
+    const led = playerOrientation(ctx, row.id, bill);
+    const voted = row.yes + row.no + row.abstain;
+    if (!led || !voted) continue;
+    const followed = led.vote === "SIM" ? row.yes : row.no;
+    const share = followed / voted;
+    const st = ctx.pstate(led.by.id);
+    if (!st) continue;
+    const delta = share >= 0.85 ? 1 : share < 0.6 ? -1.5 : 0;
+    if (delta) nudgeInternal(ctx.s, led.by, st, delta, { group: "MANDATO", date: ctx.date, text: `${followed} de ${voted} seguiram sua orientação ${shortChamber(panel.chamber).at}` });
+    ctx.save("person_states", st);
+    ctx.notify(
+      led.by.id,
+      `Sua bancada: ${followed} de ${voted} seguiram a orientação`,
+      `${bill.title}, ${shortChamber(panel.chamber).at}: você orientou ${led.vote === "SIM" ? "sim" : "não"}. ${share >= 0.85 ? "A bancada fechou com você." : share < 0.6 ? `${share < 0.5 ? "A maioria" : "Quase metade"} desobedeceu: seu apoio entre quem tem mandato está baixo. Converse com eles na página do partido.` : "Parte da bancada votou pela própria cabeça."}`,
+      `/jogo/partidos/${row.id}`,
+    );
+  }
+}
+
 /** Voto do jogador num projeto: orientação do partido e o que o eleitorado do estado pensa. */
 function playerVoteConsequences(ctx: Ctx, p: PersonRow, bill: BillRow, vote: VoteChoice): void {
   const party = p.party_id ? ctx.t.parties.get(p.party_id) : undefined;
@@ -255,8 +299,8 @@ function playerVoteConsequences(ctx: Ctx, p: PersonRow, bill: BillRow, vote: Vot
   if (!party || !st) return;
   // se um jogador que preside o partido orientou a bancada, a linha é a dele; quem orienta não vota contra si mesmo
   const federal = bill.chamber === CHAMBER_CAMARA || bill.chamber === CHAMBER_SENADO;
-  const partyLine = playerOrientation(ctx, party.id, bill.id) ?? ((party.ideology[bill.axis as Axis] ?? 0) * bill.direction + (federal ? bill.gov_position * party.gov_alignment * 30 : 0) > 0 ? "SIM" : "NAO");
-  if (partyPostOf(ctx.s, p, st)?.level === "PRES_NACIONAL" && vote !== partyLine) return playerVoteElectorate(ctx, p, st, bill, vote);
+  const partyLine = playerOrientation(ctx, party.id, bill)?.vote ?? ((party.ideology[bill.axis as Axis] ?? 0) * bill.direction + (federal ? bill.gov_position * party.gov_alignment * 30 : 0) > 0 ? "SIM" : "NAO");
+  if (commandedChambers(ctx, p, st).includes(bill.chamber) && vote !== partyLine) return playerVoteElectorate(ctx, p, st, bill, vote);
   if (vote !== "ABSTENCAO" && vote !== partyLine) {
     st.party_standing = Math.max(0, st.party_standing - 8 * party.discipline);
     ctx.notify(p.id, "Voto contra a orientação", `Você votou contra a orientação do ${party.acronym}. A direção não gostou.`, "/jogo/governo");

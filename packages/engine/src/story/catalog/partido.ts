@@ -10,6 +10,7 @@ import {
   type AffiliationConcern,
 } from "../../affiliation";
 import { addDays, diffDays, formatDatePt } from "../../calendar";
+import { directoryCovers } from "../../chapa";
 import { geoName } from "../../elections";
 import { AXES, AXIS_INFO, clampAxis, type Axis } from "../../ideology";
 import { OFFICES } from "../../ruleset";
@@ -19,7 +20,7 @@ import type { EventDef } from "../def";
 import type { Effects } from "../effects";
 import { partyPostOf, postRank, setPartyPost } from "../../partypost";
 import { partyLeader, partyPeople } from "../world";
-import { actor, bestContact, brl, first, home, partiesNear, partyOf, relWith } from "./util";
+import { actor, bestContact, brl, directory, first, home, partiesNear, partyOf, postRankOf, relWith } from "./util";
 
 /**
  * Partido por dentro: o caminho até a filiação (conversas, análise, objeções,
@@ -480,7 +481,7 @@ const tarefa_partido: EventDef = {
   cooldown: 80,
   expires: 7,
   when: (c) => {
-    if (!c.p.party_id || c.phase === "RETA_FINAL" || c.st.party_standing >= 75) return null;
+    if (!c.p.party_id || c.phase === "RETA_FINAL" || c.st.party_standing >= 75 || postRankOf(c) >= 2) return null;
     const task = c.rng.pick([
       { t: "coordenar a panfletagem do partido no {h}", g: 6 },
       { t: "organizar a plenária regional do mês que vem", g: 7 },
@@ -656,6 +657,18 @@ const cargo_partidario_oferta: EventDef = {
   fallback: "recusar",
 };
 
+/** Direção que define a posição do partido para cada cargo: 2 municipal, 3 estadual, 4 nacional. */
+const LINE_RANK: Partial<Record<string, number>> = { VEREADOR: 2, PREFEITO: 3, DEP_ESTADUAL: 3, GOVERNADOR: 4, DEP_FEDERAL: 4, SENADOR: 4, PRESIDENTE: 4 };
+const LINE_ADJ: Record<number, string> = { 2: "municipal", 3: "estadual", 4: "nacional" };
+/**
+ * De onde vem a orientação: sempre de um diretório acima do cargo da pessoa no partido (relato do
+ * jogador Khyu Araújo: a direção do estado orientava quem presidia o partido no estado).
+ */
+const lineRank = (c: StoryCtx): number | null => {
+  const rank = Math.max(LINE_RANK[c.p.office_code ?? ""] ?? 2, postRankOf(c) + 1);
+  return rank <= 4 ? rank : null;
+};
+
 const orientacao_partido: EventDef = {
   id: "orientacao_partido",
   kind: "DECISAO",
@@ -664,7 +677,7 @@ const orientacao_partido: EventDef = {
   expires: 4,
   when: (c) => {
     const party = c.party;
-    if (!party || c.phase === "RETA_FINAL") return null;
+    if (!party || c.phase === "RETA_FINAL" || !lineRank(c)) return null;
     const r = biggestRift(c, party);
     if (Math.abs(r.mine - r.theirs) < 35) return null;
     return { axis: r.axis, party: party.id };
@@ -676,10 +689,13 @@ const orientacao_partido: EventDef = {
     const ax = String(b.axis) as Axis;
     const theirs = side(ax, party.ideology[ax]);
     const mine = side(ax, c.p.ideology[ax]);
-    const where = c.p.office_code ? `Na votação desta semana, a bancada vai fechar questão` : `Na próxima plenária, o partido vai aprovar uma resolução`;
+    const rank = lineRank(c) ?? 4;
+    const mandate = ["VEREADOR", "DEP_ESTADUAL", "DEP_FEDERAL", "SENADOR"].includes(c.p.office_code ?? "") && LINE_RANK[c.p.office_code ?? ""] === rank;
+    const where = mandate ? `Na votação desta semana, a direção ${LINE_ADJ[rank]} mandou a bancada fechar questão` : `A direção ${LINE_ADJ[rank]} do ${party.acronym} vai aprovar uma resolução`;
     return {
       title: "O partido fechou questão",
-      who: partyLeader(c.ctx, c.p, party),
+      // quem dirige um diretório recebe a ordem de cima, não de um dirigente da própria cidade
+      who: directory(c) ? null : partyLeader(c.ctx, c.p, party),
       text: `${where} por uma posição ${theirs} em ${AXIS_INFO[ax].label.toLowerCase()}. Você sempre defendeu o contrário (${mine}) — e quem votou em você sabe disso. A direção espera disciplina.`,
       choices: [
         { id: "seguir", label: "Seguir a orientação do partido", hint: "Disciplina conta pontos dentro; sua base pode estranhar", tone: "safe" },
@@ -719,15 +735,15 @@ const ameaca_expulsao: EventDef = {
   chained: true,
   milestone: true,
   expires: 5,
-  when: (c, d) => (c.p.party_id && (!d?.party || c.p.party_id === String(d.party)) ? { ...(d ?? {}), party: c.p.party_id } : null),
+  when: (c, d) => (c.p.party_id && postRankOf(c) < 4 && (!d?.party || c.p.party_id === String(d.party)) ? { ...(d ?? {}), party: c.p.party_id } : null),
   valid: (c, b) => c.p.party_id === String(b.party),
   render: (c) => {
     const party = c.party!;
     const allies = partyPeople(c.ctx, c.p, party).filter((x) => relWith(c, x.id) >= 30).length;
     return {
       title: "Processo de ética no partido",
-      who: partyLeader(c.ctx, c.p, party),
-      text: `O conselho de ética do ${party.acronym} abriu processo contra você por indisciplina. A pena pode ir de advertência à expulsão. Você tem ${allies} aliado(s) com voz dentro do partido.${infidelityRisk(c.ctx, c.p) ? " Atenção: sair por vontade própria agora, fora da janela partidária, custa o seu mandato." : ""}`,
+      who: directory(c) ? null : partyLeader(c.ctx, c.p, party),
+      text: `O conselho de ética ${directory(c) ? "nacional " : ""}do ${party.acronym} abriu processo contra você por indisciplina. A pena pode ir de advertência à expulsão. Você tem ${allies} aliado(s) com voz dentro do partido.${infidelityRisk(c.ctx, c.p) ? " Atenção: sair por vontade própria agora, fora da janela partidária, custa o seu mandato." : ""}`,
       choices: [
         { id: "recuar", label: "Pedir desculpas e recuar", hint: "Salva a filiação; custa imagem", tone: "safe" },
         { id: "aliados", label: "Mobilizar seus aliados internos", hint: "Depende de quem está do seu lado", tone: "bold", cost: { energy: 15 } },
@@ -772,7 +788,7 @@ const convite_outro_partido: EventDef = {
   expires: 7,
   when: (c) => {
     const mine = c.party;
-    if (!mine || c.cand) return null;
+    if (!mine || c.cand || postRankOf(c) >= 4) return null;
     // ninguém corteja quem acabou de chegar ao partido
     if (!c.st.filiation_date || diffDays(c.date, c.st.filiation_date) < 180) return null;
     if (c.p.reputation < 42 && !c.p.office_code && c.p.visibility < 18 && !c.flag("aberto_a_convites")) return null;
@@ -788,14 +804,17 @@ const convite_outro_partido: EventDef = {
     const mine = c.party!;
     const leader = actor(c, b.leader);
     const risk = infidelityRisk(c.ctx, c.p);
+    const d = directory(c);
     const nextOffice = c.p.office_code === "VEREADOR" ? "deputado(a) estadual" : c.p.office_code ? "um cargo maior" : "vereador(a)";
     return {
       title: `O ${other.acronym} quer você`,
       who: leader,
-      text: `${leader?.name ?? "A direção"} faz a proposta sem rodeios: legenda garantida para ${nextOffice}, estrutura de campanha e espaço na direção, se você trocar o ${mine.acronym} pelo ${other.acronym}. Trocar de partido tem preço: quem fica chama de traição, a imprensa chama de troca-troca, e no novo partido você recomeça do zero.${risk ? " E, fora da janela partidária, a troca custa o seu mandato." : ""}`,
+      text: `${leader?.name ?? "A direção"} faz a proposta sem rodeios: legenda garantida para ${nextOffice}, estrutura de campanha e ${d ? `o comando do diretório ${d.adj} de lá` : "espaço na direção"}, se você trocar o ${mine.acronym} pelo ${other.acronym}.${d ? ` Perder quem preside o partido ${d.place} seria um terremoto no ${mine.acronym}.` : ""} Trocar de partido tem preço: quem fica chama de traição, a imprensa chama de troca-troca, e no novo partido você recomeça do zero.${risk ? " E, fora da janela partidária, a troca custa o seu mandato." : ""}`,
       choices: [
         { id: "trocar", label: `Aceitar e ir para o ${other.acronym}`, hint: risk ? "Você perde o mandato (infidelidade)" : "Recomeça com padrinho forte", tone: "risky" },
-        { id: "negociar", label: `Usar a proposta para negociar espaço no ${mine.acronym}`, hint: "Pode render prestígio — ou ser visto como chantagem", tone: "bold" },
+        d
+          ? { id: "negociar", label: `Contar à executiva do ${mine.acronym} e cobrar unidade em torno de você`, hint: "Pode render apoio — ou ser visto como chantagem", tone: "bold" }
+          : { id: "negociar", label: `Usar a proposta para negociar espaço no ${mine.acronym}`, hint: "Pode render prestígio — ou ser visto como chantagem", tone: "bold" },
         { id: "lealdade", label: "Recusar e reafirmar lealdade", tone: "safe" },
       ],
     };
@@ -840,6 +859,9 @@ const convite_outro_partido: EventDef = {
 };
 
 // ---------------------------------------------------------------- disputa pela vaga
+/** A pessoa preside o diretório que fecha a chapa desta disputa? */
+const boss = (c: StoryCtx, geo: string) => !!directory(c) && directoryCovers(c.p, partyPostOf(c.ctx.s, c.p, c.st)?.level, geo);
+
 const vaga_chapa: EventDef = {
   id: "vaga_chapa",
   kind: "DECISAO",
@@ -850,7 +872,7 @@ const vaga_chapa: EventDef = {
   when: (c) => {
     const cand = c.cand;
     const e = c.election;
-    if (!cand || cand.status !== "PRE" || !e || !c.proportional || c.st.party_standing >= 22) return null;
+    if (!cand || cand.status !== "PRE" || !e || !c.proportional || c.st.party_standing >= 22 || boss(c, cand.geo)) return null;
     if (c.date > e.calendar.conventionEnd || diffDays(e.calendar.conventionEnd, c.date) > 75) return null;
     return { cand: cand.id, party: c.p.party_id! };
   },
@@ -924,12 +946,15 @@ const legenda_disputada: EventDef = {
   render: (c, b) => {
     const cand = c.ctx.t.candidacies.get(String(b.cand))!;
     const rival = actor(c, b.rival)!;
+    const mine = boss(c, cand.geo);
     return {
-      title: "Disputa pela legenda",
+      title: mine ? `${first(rival)} desafia a sua direção` : "Disputa pela legenda",
       who: rival,
-      text: `${rival.name} também quer ser o nome do ${c.party!.acronym} para ${OFFICES[cand.office_code].name.toLowerCase()} em ${geoName(cand.geo, c.ctx.s)}. Tem mais tempo de partido e reputação de ${Math.round(rival.reputation)}. A convenção decide — e convenção se ganha antes do dia.`,
+      text: mine
+        ? `${rival.name} quer ser o nome do ${c.party!.acronym} para ${OFFICES[cand.office_code].name.toLowerCase()} em ${geoName(cand.geo, c.ctx.s)} e acusa você de usar a presidência do diretório para se lançar. Tem reputação de ${Math.round(rival.reputation)} e gente na convenção.`
+        : `${rival.name} também quer ser o nome do ${c.party!.acronym} para ${OFFICES[cand.office_code].name.toLowerCase()} em ${geoName(cand.geo, c.ctx.s)}. Tem mais tempo de partido e reputação de ${Math.round(rival.reputation)}. A convenção decide — e convenção se ganha antes do dia.`,
       choices: [
-        { id: "direcao", label: "Buscar o apoio da direção", hint: "Prestígio interno decide", tone: "safe", cost: { energy: 15 } },
+        { id: "direcao", label: mine ? "Reunir a sua executiva e fechar o seu nome" : "Buscar o apoio da direção", hint: mine ? "Mostra comando; o outro grupo se ressente" : "Prestígio interno decide", tone: "safe", cost: { energy: 15 } },
         { id: "previas", label: "Propor prévias abertas aos filiados", hint: "Tudo ou nada", tone: "risky", cost: { energy: 20 } },
         { id: "acordo", label: `Fazer acordo: apoiar ${first(rival)} agora, em troca da vez depois`, hint: "Você retira a pré-candidatura", tone: "neutral" },
         { id: "convencao", label: "Confiar na convenção", tone: "neutral" },

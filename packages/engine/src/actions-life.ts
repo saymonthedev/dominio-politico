@@ -19,7 +19,13 @@ import {
   sellHomeAndMove,
   type AfterSale,
 } from "./housing";
-import { activeMembership, indicationNote, isPresident, partyMembersInScope, partyOfficersInScope, partyPostOf } from "./partypost";
+import { activeMembership, isPresident, partyMembersInScope, partyOfficersInScope, partyPostOf } from "./partypost";
+import { defaultLeaderCity, nudgeInternal, PARTY_JOB_OPTIONS, PARTY_JOBS, SUPPORT_ACTIONS, supportUfOptions } from "./apoio-interno";
+import { addToSlate, officeWord, removeFromSlate, slateOfficeOptions, slateView } from "./chapa";
+import { cityChoices } from "./forca";
+import { orientableBills } from "./plenario";
+import { genderOf } from "./gender";
+import { OFFICES, type OfficeCode } from "./ruleset";
 import type { Rng } from "./rng";
 import type { Ctx } from "./state";
 import { liveCandidacy } from "./story/context";
@@ -431,10 +437,13 @@ const COMANDO: ActionDef[] = [
   {
     id: "nomear_dirigente",
     label: "Nomear alguém para a executiva",
-    description: "Dê um cargo na direção a um filiado. Quem é nomeado fica do seu lado; quem ficou de fora, nem sempre.",
+    description: "Escolha a pessoa e o cargo na direção que você comanda (municipal, estadual ou nacional). Quem é nomeado fica do seu lado e aproxima o grupo dele; quem perde o cargo, nem sempre.",
     category: "COMANDO",
     energy: 10,
-    params: [{ name: "pessoa", label: "Quem nomear", type: "party_plain" }],
+    params: [
+      { name: "pessoa", label: "Quem nomear", type: "party_plain" },
+      { name: "cargo", label: "Cargo na executiva", type: "choice", options: PARTY_JOB_OPTIONS },
+    ],
     available: needPresident,
     run: ({ ctx, p, st, params, rng }) => {
       const who = ctx.person(params.pessoa);
@@ -444,12 +453,33 @@ const COMANDO: ActionDef[] = [
       const m = activeMembership(ctx.s, who.id);
       if (!m) return { ok: false, message: "Filiação não encontrada." };
       if (m.role !== "MEMBRO") return { ok: false, message: `${who.name} já faz parte da direção.` };
+      const job = PARTY_JOBS[params.cargo] ?? PARTY_JOBS.organizacao;
+      const key = `executiva:${params.cargo in PARTY_JOBS ? params.cargo : "organizacao"}`;
+      const flags = storyOf(st, p, ctx.date).flags;
+      // quem ocupava o cargo volta a ser filiado
+      const before = typeof flags[key] === "string" ? ctx.person(String(flags[key])) : undefined;
+      const bm = before && before.party_id === p.party_id ? activeMembership(ctx.s, before.id) : undefined;
+      if (before && bm && bm.role === "DIRIGENTE") {
+        bm.role = "MEMBRO";
+        ctx.save("memberships", bm);
+        bumpRel(ctx, p.id, before.id, -14);
+        nudgeInternal(ctx.s, p, st, -1.5, { uf: before.uf, group: before.office_code ? "MANDATO" : "BASE", date: ctx.date });
+      }
       m.role = "DIRIGENTE";
       ctx.save("memberships", m);
+      flags[key] = who.id;
+      const acr = ctx.t.parties.get(p.party_id!)!.acronym;
+      const title = genderOf(who) === "F" ? job.f : job.label;
+      const level = post.level === "PRES_NACIONAL" ? "nacional" : post.level === "PRES_ESTADUAL" ? "estadual" : "municipal";
+      if (who.kind === "FICTIONAL_GENERATED" && !who.office_code) {
+        who.role_label = `${title} do ${acr}`;
+        ctx.save("persons", who);
+      }
       bumpRel(ctx, p.id, who.id, 15);
+      nudgeInternal(ctx.s, p, st, 3, { uf: who.uf, group: job.group, date: ctx.date, text: `${who.name} na executiva ${level}` });
       st.party_standing = clamp(st.party_standing + 1);
       if (rng.chance(0.3)) scheduleStory(st, "ciumes_nomeacao", addDays(ctx.date, rng.int(5, 15)), { who: who.id });
-      return { ok: true, message: `${who.name} agora é da executiva. Ligou para agradecer e prometer lealdade.` };
+      return { ok: true, message: `${who.name} agora é ${title} na executiva ${level} do ${acr}. Ligou para agradecer e prometer lealdade.${before && bm ? ` ${before.name}, que ocupava o cargo, saiu contrariado(a).` : ""}` };
     },
   },
   {
@@ -469,6 +499,9 @@ const COMANDO: ActionDef[] = [
       if (!m || m.role === "MEMBRO") return { ok: false, message: `${who.name} não tem cargo na direção.` };
       m.role = "MEMBRO";
       ctx.save("memberships", m);
+      const jobs = storyOf(st, p, ctx.date).flags;
+      for (const key of Object.keys(PARTY_JOBS)) if (jobs[`executiva:${key}`] === who.id) delete jobs[`executiva:${key}`];
+      nudgeInternal(ctx.s, p, st, -2, { uf: who.uf, group: who.office_code ? "MANDATO" : "BASE", date: ctx.date, text: `${who.name} afastado(a) da executiva` });
       bumpRel(ctx, p.id, who.id, -25);
       const party = ctx.t.parties.get(p.party_id!)!;
       party.discipline = Math.min(0.98, Math.round((party.discipline + 0.005) * 1000) / 1000);
@@ -501,22 +534,20 @@ const COMANDO: ActionDef[] = [
   {
     id: "orientar_bancada",
     label: "Orientar a bancada numa votação",
-    description: "Define como os deputados do partido devem votar um projeto na Câmara. Bancada disciplinada segue.",
+    description: "A presidência nacional orienta a Câmara e o Senado; a estadual, a Assembleia; a municipal, a Câmara Municipal. Quanto mais apoio você tem no partido, mais gente segue.",
     category: "COMANDO",
     energy: 10,
     params: [
-      { name: "bill", label: "Projeto", type: "bill" },
+      { name: "bill", label: "Projeto", type: "party_bill" },
       { name: "vote", label: "Orientação", type: "choice", options: [{ value: "SIM", label: "Votar sim" }, { value: "NAO", label: "Votar não" }, { value: "LIBERADA", label: "Liberar a bancada" }] },
     ],
     available: (ctx, p, st) => {
-      const post = partyPostOf(ctx.s, p, st);
-      if (post?.level !== "PRES_NACIONAL") return "Só a presidência nacional orienta a bancada federal.";
-      if (!(ctx.t.parties.get(p.party_id!)?.seats.camara ?? 0)) return "O partido não tem deputados federais.";
-      return null;
+      if (!isPresident(partyPostOf(ctx.s, p, st)?.level)) return "Só quem preside o partido orienta a bancada.";
+      return orientableBills(ctx, p, st).length ? null : "Nenhum projeto em pauta na Casa que você orienta (ou o partido não tem bancada nela).";
     },
     run: ({ ctx, p, st, params }) => {
-      const bill = ctx.t.bills.get(params.bill);
-      if (!bill || bill.status !== "TRAMITANDO") return { ok: false, message: "Projeto fora de pauta." };
+      const bill = orientableBills(ctx, p, st).find((b) => b.id === params.bill);
+      if (!bill) return { ok: false, message: "Projeto fora de pauta." };
       storyOf(st, p, ctx.date).flags[`orientacao:${bill.id}`] = params.vote;
       st.party_standing = clamp(st.party_standing + 1);
       return { ok: true, message: params.vote === "LIBERADA" ? "Bancada liberada nessa votação." : `Orientação dada: a bancada vota ${params.vote === "SIM" ? "sim" : "não"} em ${formatDatePt(bill.vote_on)}.` };
@@ -524,24 +555,31 @@ const COMANDO: ActionDef[] = [
   },
   {
     id: "indicar_nome_partido",
-    label: "Indicar o nome do partido para a próxima eleição",
-    description: "Quem preside o diretório pesa na convenção: o nome indicado (você ou um filiado) larga na frente.",
+    label: "Indicar nomes para a chapa",
+    description: "Feche quem o partido vai lançar em cada cargo do seu alcance: prefeito, vereadores, governador, senador, deputados e, na direção nacional, a Presidência. Quanto mais apoio interno você tem, mais a convenção segue. Listas de vereador e deputado têm até 10 nomes seus.",
     category: "COMANDO",
-    energy: 10,
-    params: [{ name: "pessoa", label: "Quem o partido vai lançar", type: "party_member_or_me" }],
+    energy: 6,
+    params: [
+      { name: "cargo", label: "Cargo", type: "party_office" },
+      { name: "pessoa", label: "Quem o partido vai lançar", type: "party_member_or_me" },
+    ],
     available: needPresident,
     run: ({ ctx, p, st, params }) => {
-      const post = partyPostOf(ctx.s, p, st)!;
       const who = params.pessoa === p.id ? p : ctx.person(params.pessoa);
-      if (!who || who.party_id !== p.party_id) return { ok: false, message: "Essa pessoa não é do partido." };
-      if (isReal(who.kind)) return { ok: false, message: REAL_GUARD };
-      const geo = post.level === "PRES_NACIONAL" ? "BR" : post.level === "PRES_ESTADUAL" ? p.uf : homeCityOf(p);
-      storyOf(st, p, ctx.date).flags[`indicacao:${geo}`] = who.id;
-      if (who.id !== p.id) bumpRel(ctx, p.id, who.id, 12);
-      const scope = post.level === "PRES_NACIONAL" ? "para a Presidência" : post.level === "PRES_ESTADUAL" ? "para o governo do estado" : "para a prefeitura";
-      const note = indicationNote(ctx, post.level, who, who.id === p.id);
-      return { ok: true, message: who.id === p.id ? `Você será o nome do partido ${scope}. ${note}` : `${who.name} é o nome do partido ${scope}. ${note}` };
+      if (!who) return { ok: false, message: "Essa pessoa não é do partido." };
+      if (!(params.cargo in OFFICES)) return { ok: false, message: "Escolha o cargo." };
+      return addToSlate(ctx, p, st, who, params.cargo as OfficeCode);
     },
+  },
+  {
+    id: "retirar_nome_chapa",
+    label: "Retirar um nome da chapa",
+    description: "Desfaz uma indicação sua que a convenção ainda não confirmou.",
+    category: "COMANDO",
+    energy: 3,
+    params: [{ name: "nome", label: "Nome", type: "slate_name" }],
+    available: (ctx, p, st) => needPresident(ctx, p, st) ?? (slateView(ctx, p, st).some((x) => x.status !== "HOMOLOGADA") ? null : "Você ainda não indicou nomes."),
+    run: ({ ctx, p, st, params }) => removeFromSlate(ctx, p, st, params.nome ?? ""),
   },
   {
     id: "negociar_alianca",
@@ -572,7 +610,7 @@ const COMANDO: ActionDef[] = [
   },
 ];
 
-export const LIFE_ACTIONS: ActionDef[] = [...LIFE, ...FAMILY_ACTIONS, ...BENS, ...COMANDO];
+export const LIFE_ACTIONS: ActionDef[] = [...LIFE, ...FAMILY_ACTIONS, ...BENS, ...SUPPORT_ACTIONS, ...COMANDO];
 
 /** Opções para os parâmetros novos (bairro, padrão, carro, pagamento, filiados). */
 export function lifeParamOptions(ctx: Ctx, p: PersonRow, st: PersonStateRow, type: string): Array<{ value: string; label: string }> | undefined {
@@ -623,6 +661,23 @@ export function lifeParamOptions(ctx: Ctx, p: PersonRow, st: PersonStateRow, typ
         ...(s?.home?.loan ? [{ value: "casa", label: `Casa: saldo de ${fmt(s.home.loan.balance)}` }] : []),
         ...(s?.car?.loan ? [{ value: "carro", label: `Carro: saldo de ${fmt(s.car.loan.balance)}` }] : []),
       ];
+    }
+    case "party_uf":
+      return supportUfOptions(ctx, p, st);
+    case "party_office":
+      return slateOfficeOptions(ctx, p, st);
+    case "slate_name":
+      return slateView(ctx, p, st)
+        .filter((x) => x.status !== "HOMOLOGADA")
+        .map((x) => ({ value: x.value, label: `${x.name} (${officeWord(x.office, p.uf)}, ${x.place})` }));
+    case "party_bill":
+      return orientableBills(ctx, p, st).map((b) => ({ value: b.id, label: `${b.title} (votação em ${formatDatePt(b.vote_on)})` }));
+    case "party_city": {
+      const level = partyPostOf(ctx.s, p, st)?.level;
+      if (!isPresident(level)) return [];
+      const home = defaultLeaderCity(p);
+      const all = cityChoices(ctx.s, p.uf, { include: home, limit: level === "PRES_MUNICIPAL" ? 0 : 160, capitals: level === "PRES_NACIONAL" });
+      return level === "PRES_MUNICIPAL" ? all.filter((c) => c.value === home) : all;
     }
     case "party_member":
     case "party_member_or_me":

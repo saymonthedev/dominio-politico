@@ -130,7 +130,12 @@ export interface ActionParam {
     | "heir"
     | "cabinet_post"
     | "cabinet_new"
-    | "cabinet_party";
+    | "cabinet_party"
+    | "party_uf"
+    | "party_city"
+    | "party_office"
+    | "party_bill"
+    | "slate_name";
   options?: Array<{ value: string; label: string }>;
   /** valores de referência (R$ de 2026) para type "amount"; a tela corrige pela época */
   amounts?: number[];

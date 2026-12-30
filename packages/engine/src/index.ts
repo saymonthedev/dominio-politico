@@ -62,5 +62,7 @@ export * from "./secretariado";
 export * from "./missoes";
 export * from "./padrinho";
 export * from "./apoio";
+export * from "./apoio-interno";
+export * from "./chapa";
 export * from "./cla";
 export * from "./kin";

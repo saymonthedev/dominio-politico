@@ -1,7 +1,7 @@
 import { respondToOffer } from "../../crime";
 import { chargesText } from "../../crimes";
 import type { EventDef } from "../def";
-import { localOutlet } from "../world";
+import { pressFor } from "../press";
 import { actor, brl, first } from "./util";
 
 /**
@@ -132,11 +132,12 @@ const jornalista_investiga: EventDef = {
     const hidden = [...c.ctx.t.illicit_acts.values()].filter((a) => a.person_id === c.p.id && !a.discovered);
     if (!hidden.length && c.st.scandal < 15) return null;
     if (!c.p.office_code && !c.cand && c.p.visibility < 15) return null;
-    return { outlet: localOutlet(c.rng), act: hidden[0]?.id ?? "", topic: hidden[0]?.description.toLowerCase() ?? "a origem do seu patrimônio" };
+    const v = pressFor(c);
+    return { outlet: v.name, of: v.of, act: hidden[0]?.id ?? "", topic: hidden[0]?.description.toLowerCase() ?? "a origem do seu patrimônio" };
   },
   render: (c, b) => ({
     title: "Uma repórter faz perguntas demais",
-    text: `Uma repórter da ${b.outlet} anda conversando com ex-assessores e ex-sócios. As perguntas giram em torno de ${b.topic}. Ela pediu uma entrevista "para ouvir o seu lado".`,
+    text: `Uma repórter ${b.of ?? `da ${b.outlet}`} anda conversando com ex-assessores e ex-sócios. As perguntas giram em torno de ${b.topic}. Ela pediu uma entrevista "para ouvir o seu lado".`,
     choices: [
       { id: "entrevista", label: "Dar a entrevista e explicar", hint: "Depende do que há para explicar", tone: "bold", cost: { energy: 8 } },
       { id: "nao", label: "Não responder", hint: "A matéria sai do mesmo jeito", tone: "neutral" },

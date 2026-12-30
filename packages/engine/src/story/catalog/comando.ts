@@ -1,13 +1,15 @@
+import { presidentSupport } from "../../apoio-interno";
 import { diffDays } from "../../calendar";
-import { homeCityOf } from "../../housing";
-import { indicationNote, isPresident, partyMembersInScope, partyOfficersInScope, partyPostOf, postRank, setPartyPost } from "../../partypost";
-import type { PersonRow } from "../../types";
+import { addToSlate, slateOffices } from "../../chapa";
+import { isPresident, partyMembersInScope, partyOfficersInScope, partyPostOf, postRank, setPartyPost } from "../../partypost";
+import { OFFICES, type OfficeCode } from "../../ruleset";
+import type { ElectionRow, PersonRow } from "../../types";
 import type { StoryCtx } from "../context";
 import type { EventDef } from "../def";
 import type { Effects } from "../effects";
 import { canAct, findFigure } from "../world";
 import { ev } from "./cotidiano";
-import { actor, brl, city, partiesNear } from "./util";
+import { actor, brl, city, directory, partiesNear } from "./util";
 
 /**
  * Quem manda no partido: disputas pelos diretórios estadual e nacional, reações de
@@ -19,6 +21,25 @@ import { actor, brl, city, partiesNear } from "./util";
 const post = (c: StoryCtx) => partyPostOf(c.ctx.s, c.p, c.st);
 const presidente = (c: StoryCtx) => isPresident(post(c)?.level);
 const acr = (c: StoryCtx) => c.party?.acronym ?? "partido";
+/** Apoio de quem preside, de 0 a 100 (apoio-interno.ts). */
+const apoio = (c: StoryCtx) => presidentSupport(c.ctx.s, c.p, c.st);
+const prob = (v: number) => Math.max(0.05, Math.min(0.95, v));
+
+/** Cargo que um filiado pediria na próxima eleição, entre os que este diretório indica. */
+function wantedOffice(c: StoryCtx, who: PersonRow, kind: ElectionRow["kind"]): OfficeCode | null {
+  const can = slateOffices(post(c)?.level).filter((o) => OFFICES[o].election === kind);
+  const ladder: OfficeCode[] =
+    kind === "MUNICIPAL"
+      ? who.office_code === "VEREADOR" || who.reputation >= 50
+        ? ["PREFEITO", "VEREADOR"]
+        : ["VEREADOR", "PREFEITO"]
+      : who.office_code === "SENADOR" || who.office_code === "DEP_FEDERAL"
+        ? ["SENADOR", "GOVERNADOR"]
+        : who.office_code === "DEP_ESTADUAL" || who.office_code === "PREFEITO"
+          ? ["DEP_FEDERAL", "DEP_ESTADUAL"]
+          : ["DEP_ESTADUAL", "DEP_FEDERAL"];
+  return ladder.find((o) => can.includes(o)) ?? null;
+}
 
 /** Sai do partido (expulsão ou saída negociada): filiação encerrada, sem legenda. */
 function removeFromParty(c: StoryCtx, who: PersonRow): void {
@@ -96,7 +117,7 @@ const estadual_resultado = ev({
   text: () => "Os votos dos delegados foram contados.",
   opts: [
     { id: "ok", label: "Continuar", run: (c, _b, fx) => {
-      const p = 0.2 + (c.st.party_standing - 60) / 80 + c.p.reputation / 250 + c.charisma * 0.15;
+      const p = 0.2 + (c.st.party_standing - 60) / 80 + c.p.reputation / 250 + c.charisma * 0.15 + (apoio(c) - 50) / 250;
       if (c.roll(p)) {
         setPartyPost(c.ctx, c.p, c.st, "PRES_ESTADUAL");
         fx.standing(10);
@@ -157,7 +178,7 @@ const nacional_resultado = ev({
   text: () => "Os delegados votaram.",
   opts: [
     { id: "ok", label: "Continuar", run: (c, _b, fx) => {
-      const p = 0.15 + (c.st.party_standing - 75) / 70 + c.p.reputation / 300 + c.charisma * 0.15;
+      const p = 0.15 + (c.st.party_standing - 75) / 70 + c.p.reputation / 300 + c.charisma * 0.15 + (apoio(c) - 50) / 250;
       if (c.roll(p)) {
         setPartyPost(c.ctx, c.p, c.st, "PRES_NACIONAL");
         fx.standing(10);
@@ -316,6 +337,7 @@ const filiado_quer_sair = ev({
         c.ctx.save("memberships", m);
       }
       fx.rel(who.id, 10);
+      fx.internal(1.5, { uf: who.uf, group: who.office_code ? "MANDATO" : "BASE", text: `${who.name} ficou no partido` });
       return c.roll(0.75) ? `${who.name} ficou, com cargo novo e discurso de lealdade.` : `${who.name} aceitou o cargo e, três meses depois, saiu mesmo assim.`;
     } },
     { id: "liberar", label: "Liberar sem briga", tone: "neutral", run: (c, b, fx) => {
@@ -325,8 +347,10 @@ const filiado_quer_sair = ev({
       if (other) {
         who.party_id = other.id;
         c.ctx.save("persons", who);
+        c.ctx.save("memberships", { id: c.ctx.id("mem", who.id, other.id), world_id: c.ctx.world.id, person_id: who.id, party_id: other.id, joined_on: c.date, left_on: null, status: "ATIVA", role: "MEMBRO" });
       }
       fx.standing(-1);
+      fx.internal(-1.5, { uf: who.uf, group: who.office_code ? "MANDATO" : "BASE", text: `${who.name} deixou o partido` });
       return `${who.name} saiu${other ? ` para o ${other.acronym}` : ""}, agradecendo a convivência. O partido ficou menor.`;
     } },
     { id: "ameacar", label: "Ameaçar pedir o mandato na Justiça (infidelidade)", hint: "Funciona às vezes; cria inimigo", tone: "risky", run: (c, b, fx) => {
@@ -342,6 +366,12 @@ const filiado_quer_sair = ev({
   fallback: "liberar",
 });
 
+const wantedCode = (b: { office?: unknown }): OfficeCode => (String(b.office ?? "") in OFFICES ? (String(b.office) as OfficeCode) : "PREFEITO");
+const officeWanted = (b: { office?: unknown }) => {
+  const code = wantedCode(b);
+  return code === "PREFEITO" ? "a prefeitura" : code === "GOVERNADOR" ? "o governo do estado" : code === "PRESIDENTE" ? "a Presidência" : `uma vaga de ${OFFICES[code].name.toLowerCase()}`;
+};
+
 const pedido_legenda = ev({
   id: "pedido_legenda",
   kind: "DECISAO",
@@ -355,31 +385,28 @@ const pedido_legenda = ev({
     const next = [...c.ctx.t.elections.values()].filter((e) => e.status !== "ENCERRADA").sort((a, b) => a.year - b.year)[0];
     if (!next || diffDays(next.first_round, c.date) > 540) return null;
     const who = memberWithOffice(c);
-    return who ? { who: who.id } : null;
+    const office = who ? wantedOffice(c, who, next.kind) : null;
+    return who && office ? { who: who.id, office } : null;
   },
   who: (c, b) => actor(c, b.who),
   title: (c, b) => `${actor(c, b.who)!.name} quer ser o nome do partido`,
-  text: (c, b) => `${actor(c, b.who)!.name} pede a legenda do ${acr(c)} para a próxima eleição majoritária: "Tenho base, tenho votos, só preciso do partido."`,
+  text: (c, b) => `${actor(c, b.who)!.name} pede a legenda do ${acr(c)} para disputar ${officeWanted(b)} na próxima eleição: "Tenho base, tenho votos, só preciso do partido."`,
   opts: [
-    { id: "indicar", label: "Indicar a pessoa como nome do partido", hint: "Ganha um aliado", tone: "safe", run: (c, b, fx) => {
-      const p = post(c)!;
-      const geo = p.level === "PRES_NACIONAL" ? "BR" : p.level === "PRES_ESTADUAL" ? c.p.uf : homeCityOf(c.p);
-      fx.flag(`indicacao:${geo}`, String(b.who));
-      fx.rel(String(b.who), 15);
+    { id: "indicar", label: "Pôr a pessoa na chapa", hint: "Ganha um aliado", tone: "safe", run: (c, b, fx) => {
       const member = actor(c, b.who);
-      return member ? `Indicação fechada. ${indicationNote(c.ctx, p.level, member, false)}` : "Indicação fechada. A convenção vai seguir sua palavra.";
+      if (!member) return "A pessoa já não está no partido.";
+      const r = addToSlate(c.ctx, c.p, c.st, member, wantedCode(b));
+      if (r.ok) fx.internal(1.5, { uf: member.uf, group: member.office_code ? "MANDATO" : "BASE" });
+      return r.message;
     } },
     { id: "previas", label: "Propor prévias com outros nomes", hint: "Democrático; pode rachar", tone: "bold", run: (c, b, fx) => {
       fx.standing(2);
       fx.rel(String(b.who), -3);
       return c.roll(0.5) ? "As prévias animaram a militância e o vencedor saiu fortalecido." : "As prévias viraram briga de grupos de WhatsApp.";
     } },
-    { id: "eu", label: "Dizer que o nome vai ser você", hint: "Você larga na frente na convenção", tone: "risky", run: (c, b, fx) => {
-      const p = post(c)!;
-      const geo = p.level === "PRES_NACIONAL" ? "BR" : p.level === "PRES_ESTADUAL" ? c.p.uf : homeCityOf(c.p);
-      fx.flag(`indicacao:${geo}`, c.p.id);
+    { id: "eu", label: "Dizer que a vaga é sua", hint: "Você larga na frente na convenção", tone: "risky", run: (c, b, fx) => {
       fx.rel(String(b.who), -15);
-      return `Você avisou que o nome é seu. ${indicationNote(c.ctx, p.level, c.p, true)}`;
+      return `Você avisou que a vaga é sua. ${addToSlate(c.ctx, c.p, c.st, c.p, wantedCode(b)).message}`;
     } },
   ],
   fallback: "previas",
@@ -398,7 +425,7 @@ const tesoureiro_desvio = ev({
   title: () => "Rombo no caixa do diretório",
   text: (c, b) => `O contador encontrou: ${brl(Number(b.valor))} saíram do caixa do diretório para empresas que não existem. As assinaturas são do tesoureiro, ${findFigure(c.ctx, c.p, `tesoureiro:${c.p.party_id}`, `tesoureiro do ${acr(c)}`, { partyId: c.p.party_id, age: [40, 66], reputation: 40 }).name}.`,
   opts: [
-    { id: "denunciar", label: "Afastar o tesoureiro e denunciar à polícia e ao TRE", hint: "Doloroso agora, limpo depois", tone: "safe", run: (c, _b, fx) => {
+    { id: "denunciar", label: "Afastar o tesoureiro e denunciar à polícia e à Justiça Eleitoral", hint: "Doloroso agora, limpo depois", tone: "safe", run: (c, _b, fx) => {
       fx.reputation(2);
       fx.standing(-2);
       const party = c.party!;
@@ -430,20 +457,21 @@ const prestacao_contas = ev({
   expires: 8,
   when: (c) => (presidente(c) && [3, 4].includes(Number(c.date.slice(5, 7))) ? {} : null),
   title: () => "Prestação de contas do diretório",
-  text: () => "O prazo para entregar as contas do ano na Justiça Eleitoral termina em 30 de abril. Sem contas aprovadas, o diretório perde o fundo partidário.",
+  text: (c) => `O prazo para entregar as contas do ano do diretório ${directory(c)?.adj ?? "municipal"} ao ${directory(c)?.court ?? "TRE"} termina em 30 de abril. Sem contas aprovadas, o diretório perde o fundo partidário.`,
   opts: [
     { id: "contador", label: "Contratar um escritório de contabilidade", tone: "safe", cost: (c) => ({ money: c.money(3500) }), run: () => "Contas entregues no prazo, com notas e extratos em ordem." },
     { id: "militancia", label: "Montar a prestação com a militância", hint: "Barato; pode ter erro", tone: "neutral", cost: () => ({ energy: 15 }), run: (c, _b, fx) => {
       if (c.roll(0.7)) return "Uma semana de planilha e café. Entregue no prazo.";
       fx.standing(-3);
-      return "Faltaram documentos. O TRE desaprovou as contas e suspendeu o repasse por alguns meses.";
+      return `Faltaram documentos. O ${directory(c)?.court ?? "TRE"} desaprovou as contas e suspendeu o repasse por alguns meses.`;
     } },
     { id: "atrasar", label: "Deixar para depois", tone: "risky", run: (c, _b, fx) => {
       fx.standing(-4);
       const party = c.party!;
       party.cash = Math.max(0, party.cash - c.money(20_000));
       c.ctx.save("parties", party);
-      return "Multa e suspensão do fundo no diretório. A executiva estadual ligou bufando.";
+      const above = directory(c)?.above;
+      return `Multa e suspensão do fundo no diretório. ${above ? `${above[0].toUpperCase()}${above.slice(1)} ligou bufando.` : "Os diretórios estaduais ficaram sem repasse e cobraram você, um por um."}`;
     } },
   ],
   fallback: "atrasar",
@@ -457,18 +485,35 @@ const rebeliao_interna = ev({
   cooldown: 400,
   max: 2,
   expires: 5,
-  when: (c) => (presidente(c) && c.st.party_standing < 80 && c.since("rebeliao_interna") > 400 ? {} : null),
+  // o apoio baixo chama a moção (e, abaixo de 38, ela vem marcada pelo mês: apoio-interno.ts)
+  when: (c, d) => (presidente(c) && (d || (apoio(c) < 50 && c.since("rebeliao_interna") > 400)) ? {} : null),
+  valid: (c) => presidente(c),
+  weightFn: (c) => 0.5 + (50 - apoio(c)) / 12,
   title: () => "Moção de desconfiança",
-  text: (c) => `Um grupo da executiva protocolou uma moção pedindo sua saída da presidência: dizem que você "centraliza tudo" e "só pensa no próprio mandato". A votação é na próxima reunião.`,
+  text: (c) => {
+    const d = directory(c);
+    return `A ala de oposição da executiva ${d?.adj ?? "municipal"} do ${acr(c)} protocolou uma moção pedindo sua saída da presidência: dizem que você "centraliza tudo" e "só pensa no próprio mandato". A votação é na próxima reunião. Seu apoio interno está em ${Math.round(apoio(c))} de 100: é ele que decide o placar.`;
+  },
   opts: [
     { id: "negociar", label: "Negociar cargos e espaço com o grupo", hint: "Paz com custo", tone: "safe", run: (_c, _b, fx) => {
       fx.capital(-5);
       fx.standing(3);
+      fx.internal(5, { text: "Acordo com a ala de oposição" });
       return "Duas secretarias e a promessa de reuniões semanais. A moção foi retirada.";
     } },
+    { id: "militancia", label: "Chamar a militância para a porta da sede", hint: "Depende do apoio da base; cansa", tone: "bold", cost: () => ({ energy: 18 }), run: (c, _b, fx) => {
+      if (c.roll(prob(0.1 + apoio(c) / 90))) {
+        fx.internal(6, { text: "A militância segurou a sua presidência" });
+        fx.standing(4);
+        return "Bandeiras, bateria e gente de todas as idades na calçada. O grupo da moção contou os votos de novo e desistiu.";
+      }
+      fx.internal(-3);
+      return "Apareceram trinta pessoas. A foto da calçada vazia circulou, e a moção ganhou mais duas assinaturas.";
+    } },
     { id: "voto", label: "Enfrentar no voto", hint: "Vitória fortalece; derrota tira o cargo", tone: "risky", cost: () => ({ energy: 12 }), run: (c, _b, fx) => {
-      if (c.roll(0.3 + c.st.party_standing / 120)) {
+      if (c.roll(prob(0.02 + apoio(c) * 0.0125 + c.charisma * 0.08))) {
         fx.standing(8);
+        fx.internal(8, { text: "Moção de desconfiança derrotada" });
         return "A moção foi derrotada com folga. Seu comando saiu mais forte do que nunca.";
       }
       setPartyPost(c.ctx, c.p, c.st, "SECRETARIO", "relações institucionais");
@@ -493,23 +538,33 @@ const executiva_impoe = ev({
   max: 2,
   expires: 6,
   when: (c) => {
-    if (post(c)?.level !== "PRES_MUNICIPAL") return null;
-    const next = [...c.ctx.t.elections.values()].filter((e) => e.status !== "ENCERRADA" && e.kind === "MUNICIPAL").sort((a, b) => a.year - b.year)[0];
+    const level = post(c)?.level;
+    if (level !== "PRES_MUNICIPAL" && level !== "PRES_ESTADUAL") return null;
+    const kind = level === "PRES_MUNICIPAL" ? "MUNICIPAL" : "GERAL";
+    const next = [...c.ctx.t.elections.values()].filter((e) => e.status !== "ENCERRADA" && e.kind === kind).sort((a, b) => a.year - b.year)[0];
     if (!next || diffDays(next.first_round, c.date) > 400) return null;
     const ally = partiesNear(c, { exclude: c.p.party_id })[0];
     return ally ? { ally: ally.id } : null;
   },
-  title: () => "A direção estadual quer mandar na sua cidade",
-  text: (c, b) => `A executiva estadual do ${acr(c)} fechou acordo com o ${c.ctx.t.parties.get(String(b.ally))?.acronym}: em ${city(c)}, o partido não teria candidato próprio a prefeito e apoiaria o nome deles.`,
+  title: (c) => (directory(c)?.rank === 3 ? "A direção nacional quer mandar no seu estado" : "A direção estadual quer mandar na sua cidade"),
+  text: (c, b) => {
+    const d = directory(c);
+    const ally = c.ctx.t.parties.get(String(b.ally))?.acronym;
+    return d?.rank === 3
+      ? `A executiva nacional do ${acr(c)} fechou acordo com o ${ally}: ${d.place}, o partido não teria candidato próprio ao governo e apoiaria o nome deles.`
+      : `A executiva estadual do ${acr(c)} fechou acordo com o ${ally}: em ${city(c)}, o partido não teria candidato próprio a prefeito e apoiaria o nome deles.`;
+  },
   opts: [
-    { id: "aceitar", label: "Aceitar o acordo", hint: "Disciplina e espaço no estado", tone: "safe", run: (_c, _b, fx) => {
+    { id: "aceitar", label: "Aceitar o acordo", hint: "Disciplina e espaço com a direção de cima", tone: "safe", run: (c, _b, fx) => {
       fx.standing(5);
-      return "Você engoliu o acordo. Em troca, a vice na chapa e prestígio com a direção estadual.";
+      fx.internal(-3, { group: "BASE", text: "Acordo imposto pela direção de cima" });
+      return `Você engoliu o acordo. Em troca, a vice na chapa e prestígio com ${directory(c)?.above ?? "a direção estadual"}.`;
     } },
-    { id: "resistir", label: "Resistir e manter candidatura própria", hint: "Autonomia; atrito com o estado", tone: "bold", run: (c, _b, fx) => {
+    { id: "resistir", label: "Resistir e manter candidatura própria", hint: "Autonomia; atrito com a direção de cima", tone: "bold", run: (c, _b, fx) => {
       fx.standing(-4);
       fx.activism(2);
-      return c.roll(0.5) ? "A militância local fechou com você e a executiva recuou." : "A executiva ameaçou intervir no diretório. A queda de braço continua.";
+      fx.internal(4, { group: "MILITANCIA", text: "Candidatura própria mantida" });
+      return c.roll(0.25 + apoio(c) / 150) ? "A militância fechou com você e a executiva recuou." : "A executiva ameaçou intervir no diretório. A queda de braço continua.";
     } },
     { id: "vice", label: "Negociar a vice e secretarias", hint: "Meio-termo", tone: "neutral", cost: () => ({ energy: 10 }), run: (_c, _b, fx) => {
       fx.standing(2);
@@ -528,9 +583,20 @@ const filiacao_figura = ev({
   cooldown: 240,
   max: 3,
   expires: 8,
-  when: (c) => (post(c) ? { quem: c.rng.pick(["um radialista popular", "um pastor de igreja grande", "uma empresária conhecida", "um ex-jogador do time da cidade", "uma médica que atende de graça na periferia"]) } : null),
+  when: (c) => {
+    if (!post(c)) return null;
+    const rank = postRank(post(c)?.level);
+    const quem = c.rng.pick(
+      rank >= 4
+        ? ["uma apresentadora de TV conhecida no país", "um ex-jogador da seleção", "um economista que vive nos telejornais", "uma cantora com milhões de fãs", "um líder religioso ouvido no país inteiro"]
+        : rank === 3
+          ? ["um comentarista da TV do estado", "uma reitora respeitada", "um líder do agronegócio", "um ex-jogador do maior time do estado", "uma delegada que ficou famosa"]
+          : ["um radialista popular", "um pastor de igreja grande", "uma empresária conhecida", "um ex-jogador do time da cidade", "uma médica que atende de graça na periferia"],
+    );
+    return { quem };
+  },
   title: (_c, b) => `${String(b.quem).replace(/^./, (x) => x.toUpperCase())} quer se filiar`,
-  text: (c, b) => `${String(b.quem).replace(/^./, (x) => x.toUpperCase())} de ${city(c)} procurou o ${acr(c)}. Traz seguidores, votos e uma condição: ser candidato(a) na próxima eleição.`,
+  text: (c, b) => `${String(b.quem).replace(/^./, (x) => x.toUpperCase())}${(directory(c)?.rank ?? 1) >= 3 ? "" : ` de ${city(c)}`} procurou o ${acr(c)}. Traz seguidores, votos e uma condição: ser candidato(a) na próxima eleição.`,
   opts: [
     { id: "abonar", label: "Abonar a filiação com evento e foto", hint: "Votos e visibilidade; risco de passado", tone: "bold", run: (c, _b, fx) => {
       const party = c.party!;
@@ -568,6 +634,7 @@ const militancia_cobra = ev({
     { id: "assembleia", label: "Convocar uma assembleia aberta", hint: "Cansa; reacende a base", tone: "safe", cost: () => ({ energy: 12 }), run: (_c, _b, fx) => {
       fx.activism(3);
       fx.standing(3);
+      fx.internal(4, { group: "MILITANCIA", text: "Assembleia aberta com a militância" });
       return "Auditório cheio num sábado. Saiu um plano de formação e dois núcleos novos.";
     } },
     { id: "grupo", label: "Criar um grupo de trabalho e prometer retorno", tone: "neutral", run: (_c, _b, fx) => {
@@ -577,6 +644,7 @@ const militancia_cobra = ev({
     { id: "ignorar", label: "Ignorar", tone: "risky", run: (_c, _b, fx) => {
       fx.standing(-3);
       fx.activism(-2);
+      fx.internal(-5, { group: "MILITANCIA", text: "Militância ignorada" });
       return "Os militantes se afastaram. Na próxima campanha, vai faltar gente na rua.";
     } },
   ],

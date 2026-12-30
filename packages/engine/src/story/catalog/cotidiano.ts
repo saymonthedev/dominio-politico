@@ -3,7 +3,8 @@ import type { ChoiceDef, EventDef } from "../def";
 import type { Effects } from "../effects";
 import type { Binding, ChoiceTone, StoryKind, StoryTag } from "../types";
 import type { PersonRow } from "../../types";
-import { brl, city, communityLeader, home, localPolitician } from "./util";
+import { pressReach } from "../press";
+import { brl, city, communityLeader, home, localPolitician, postRankOf } from "./util";
 
 /**
  * O dia a dia de quem faz política: trabalho, bairro, internet, dinheiro,
@@ -365,16 +366,28 @@ const podcast_local = ev({
   tags: ["IMPRENSA"],
   cooldown: 150,
   expires: 8,
-  when: (c) => (c.p.reputation >= 15 || c.p.party_id ? { nome: c.rng.pick(["Papo de Esquina", "Cidade em Pauta", "Resenha da Quebrada", "Microfone Aberto"]), estilo: c.rng.pick(["descontraído", "de entrevistas longas", "conhecido por perguntas duras"]) } : null),
+  when: (c) => {
+    if (c.p.reputation < 15 && !c.p.party_id) return null;
+    const level = pressReach(c);
+    const nome = c.rng.pick(level === 2 ? ["Mesa Nacional", "Três Horas de Conversa", "Fora da Pauta", "Brasil no Fone"] : level === 1 ? ["Estado de Alerta", "Café com Política", "Conversa de Estrada", "Interior em Foco"] : ["Papo de Esquina", "Cidade em Pauta", "Resenha da Quebrada", "Microfone Aberto"]);
+    return { nome, level, estilo: c.rng.pick(["descontraído", "de entrevistas longas", "conhecido por perguntas duras"]) };
+  },
   title: (_c, b) => `Convite do podcast "${b.nome}"`,
-  text: (c, b) => `O "${b.nome}", um podcast ${b.estilo} de ${city(c)}, quer você num episódio. A audiência é pequena e fiel — e os cortes rodam nas redes.`,
+  text: (c, b) =>
+    Number(b.level) === 2
+      ? `O "${b.nome}", um dos podcasts mais ouvidos do país e ${b.estilo}, quer você num episódio de três horas. Milhões de pessoas ouvem, e os cortes rodam por semanas.`
+      : Number(b.level) === 1
+        ? `O "${b.nome}", um podcast ${b.estilo} ouvido no estado inteiro, quer você num episódio. Os cortes rodam nas redes e chegam às outras cidades.`
+        : `O "${b.nome}", um podcast ${b.estilo} de ${city(c)}, quer você num episódio. A audiência é pequena e fiel — e os cortes rodam nas redes.`,
   opts: [
-    { id: "ir", label: "Topar e se preparar", tone: "safe", cost: () => ({ energy: 8 }), run: (c, _b, fx) => {
+    { id: "ir", label: "Topar e se preparar", tone: "safe", cost: () => ({ energy: 8 }), run: (c, b, fx) => {
+      const level = Number(b.level ?? 0);
       fx.debate(2);
-      fx.reach(0.006);
+      fx.reach(0.006 + level * 0.004);
+      if (level) fx.visibility(level * 1.5);
       if (c.roll(0.55 + c.charisma * 0.3)) {
         fx.reputation(1.5);
-        return "Um corte de 40 segundos seu rodou a cidade. O apresentador te chamou de \"a revelação da temporada\".";
+        return `Um corte de 40 segundos seu rodou ${level === 2 ? "o país" : level === 1 ? "o estado" : "a cidade"}. ${level ? "O apresentador disse que foi um dos melhores episódios do ano." : "O apresentador te chamou de \"a revelação da temporada\"."}`;
       }
       return "Episódio morno, mas você treinou responder ao vivo. Isso vai servir.";
     } },
@@ -386,7 +399,7 @@ const podcast_local = ev({
         return "Frases fortes, corte viral, seguidores novos. Os velhos do partido torceram o nariz.";
       }
       fx.reputation(-2);
-      return "Uma frase fora de contexto virou manchete local. Você passou a semana se explicando.";
+      return "Uma frase fora de contexto virou manchete. Você passou a semana se explicando.";
     } },
     { id: "nao", label: "Recusar", tone: "neutral", run: () => "Você recusou. O episódio saiu com outra pessoa." },
   ],
@@ -620,7 +633,8 @@ const panfletagem_chuva = ev({
   tags: ["PARTIDO"],
   cooldown: 90,
   expires: 4,
-  when: (c) => (c.p.party_id && semCargo(c) ? { lugar: c.rng.pick(["no terminal de ônibus", "na feira de domingo", "na porta da fábrica", "no centro, na hora do almoço"]) } : null),
+  // quem preside um diretório é quem chama os voluntários, não quem é chamado
+  when: (c) => (c.p.party_id && semCargo(c) && postRankOf(c) < 2 ? { lugar: c.rng.pick(["no terminal de ônibus", "na feira de domingo", "na porta da fábrica", "no centro, na hora do almoço"]) } : null),
   title: () => "O diretório pede voluntários",
   text: (c, b) => `O ${c.party?.acronym ?? "partido"} vai fazer panfletagem ${b.lugar} no sábado. A previsão é de chuva. O grupo tem 80 pessoas e quatro confirmaram.`,
   opts: [
@@ -646,7 +660,7 @@ const nucleo_jovem = ev({
   cooldown: 400,
   max: 1,
   expires: 10,
-  when: (c) => (c.p.party_id && c.age <= 32 ? {} : null),
+  when: (c) => (c.p.party_id && c.age <= 32 && postRankOf(c) < 3 ? {} : null),
   title: () => "Montar a juventude do partido na cidade",
   text: (c) => `O ${c.party?.acronym ?? "partido"} não tem núcleo de juventude em ${city(c)}. Um dirigente estadual sugeriu que você monte um. Dá trabalho, mas quem organiza a juventude costuma subir rápido.`,
   opts: [
@@ -771,7 +785,7 @@ const dirigente_pede_apoio = ev({
   cooldown: 220,
   expires: 4,
   when: (c) => {
-    if (!c.p.party_id) return null;
+    if (!c.p.party_id || postRankOf(c) >= 2) return null;
     const quem = localPolitician(c, { partyId: c.p.party_id });
     return quem ? { quem: quem.id, nome: quem.name } : null;
   },
@@ -831,9 +845,25 @@ const radio_ao_vivo = ev({
   tags: ["MANDATO", "IMPRENSA"],
   cooldown: 140,
   expires: 2,
-  when: (c) => (c.p.office_code || c.p.reputation >= 30 ? { pergunta: c.rng.pick(["por que a obra da avenida está parada", "quanto você ganha e se acha justo", "se vai apoiar o aumento do IPTU", "o que fez de concreto pelo bairro dele"]) } : null),
+  when: (c) => {
+    if (!c.p.office_code && c.p.reputation < 30) return null;
+    const level = pressReach(c);
+    const pergunta = c.rng.pick(
+      level === 2
+        ? ["por que a obra da estrada federal está parada", "quanto você ganha e se acha justo", "se vai apoiar o aumento de impostos", "o que fez de concreto por quem votou em você"]
+        : level === 1
+          ? ["por que o hospital regional está sem médico", "quanto você ganha e se acha justo", "se vai apoiar o aumento do IPVA", "o que fez de concreto pela cidade dele"]
+          : ["por que a obra da avenida está parada", "quanto você ganha e se acha justo", "se vai apoiar o aumento do IPTU", "o que fez de concreto pelo bairro dele"],
+    );
+    return { pergunta, level };
+  },
   title: () => "Pergunta difícil ao vivo",
-  text: (c, b) => `Entrevista na rádio de ${city(c)}. Um ouvinte liga e pergunta, ao vivo, ${b.pergunta}. O apresentador sorri e espera.`,
+  text: (c, b) =>
+    Number(b.level) === 2
+      ? `Entrevista ao vivo num telejornal do país. O apresentador lê a pergunta de um telespectador: ${b.pergunta}. A câmera fecha no seu rosto.`
+      : Number(b.level) === 1
+        ? `Entrevista ao vivo numa TV do estado. Entra a pergunta de um telespectador do interior: ${b.pergunta}. O apresentador sorri e espera.`
+        : `Entrevista na rádio de ${city(c)}. Um ouvinte liga e pergunta, ao vivo, ${b.pergunta}. O apresentador sorri e espera.`,
   opts: [
     { id: "franco", label: "Responder com franqueza", tone: "bold", run: (c, _b, fx) => {
       if (c.roll(0.55 + c.charisma * 0.25)) {
@@ -849,7 +879,7 @@ const radio_ao_vivo = ev({
         fx.reputation(1);
         return "Dados na ponta da língua. Convenceu.";
       }
-      return "Números demais para rádio. O ouvinte desligou sem entender.";
+      return "Números demais para quem está em casa. Quem perguntou ficou sem entender.";
     } },
     { id: "desviar", label: "Desviar do assunto", tone: "risky", run: (_c, _b, fx) => {
       fx.reputation(-1.5);

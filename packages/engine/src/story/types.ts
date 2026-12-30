@@ -183,6 +183,8 @@ export interface StoryState {
   apoio_pedidos?: Array<{ id: string; cand: string; from: string; on: ISODate; until: ISODate }>;
   /** candidaturas que já pediram apoio e foram recusadas (não pedem de novo) */
   apoio_recusados?: string[];
+  /** apoio dentro do partido de quem tem cargo na direção (apoio-interno.ts) */
+  interno?: import("../apoio-interno").InternalSupport | null;
   /** clã político (cla.ts): o titular que começou a família na política e de quem este personagem herdou */
   cla?: { id: string; de?: string; nome_de?: string } | null;
   /**
