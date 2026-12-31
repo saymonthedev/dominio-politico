@@ -126,6 +126,12 @@ export function basePostNames(office: OfficeCode): string[] {
   return level ? catalog(level).filter((c) => c.base).map((c) => c.name) : [];
 }
 
+/** Id da pasta a partir do nome completo (o convite guarda o nome): "Ministério da Saúde" → "saude". */
+export function basePostId(office: OfficeCode, name: string): string | null {
+  const level = LEVEL[office];
+  return level ? (catalog(level).find((c) => c.name === name)?.id ?? null) : null;
+}
+
 /** Nome de quem a pasta recebe: inventado e único no mundo (quem é nomeado não vira personagem do jogo). */
 function holderName(ctx: Ctx, key: string): string {
   const names = namesInUse(ctx);

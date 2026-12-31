@@ -210,6 +210,20 @@ export function activeProposals(st: PersonStateRow): Proposal[] {
   return (st.story?.proposals ?? []).filter((x) => x.stage !== "FIM");
 }
 
+/** Quantos pedidos o gabinete está tocando (as obras que o próprio governo propôs não contam). */
+export const busyProposals = (st: PersonStateRow): number => activeProposals(st).filter((x) => !x.own).length;
+
+/** "O conselho local" → "pelo conselho local"; "Moradores do Centro" → "por moradores do Centro". */
+export function askedBy(p: Pick<Proposal, "from" | "own">, prep: "por" | "de" = "por"): string {
+  if (p.own) return prep === "por" ? "pela equipe do governo" : "da sua equipe";
+  const t = p.from.replace(/^./, (x) => x.toLowerCase());
+  const m = t.match(/^(o|a|os|as) (.*)$/);
+  if (m) return `${prep === "por" ? "pel" : "d"}${m[1]} ${m[2]}`;
+  const n = prep === "de" ? t.match(/^(um|uma|uns|umas) (.*)$/) : null;
+  if (n) return `de ${n[1]} ${n[2]}`;
+  return /^seu /.test(t) ? `${prep === "por" ? "pelo" : "do"} ${t}` : `${prep} ${t}`;
+}
+
 export function proposalById(st: PersonStateRow, id: string | number | undefined): Proposal | undefined {
   return (st.story?.proposals ?? []).find((x) => x.id === String(id));
 }

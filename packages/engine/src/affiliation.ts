@@ -35,6 +35,17 @@ export function relKey(a: string, b: string): string {
   return `rel_${a}__${b}`;
 }
 
+/** Muda a relação de uma pessoa com outra (-100 a 100) e grava. */
+export function nudgeRelationship(ctx: Ctx, a: string, b: string, delta: number): number {
+  const id = relKey(a, b);
+  const row = ctx.t.relationships.get(id) ?? { id, world_id: ctx.world.id, a_id: a, b_id: b, score: 0, interactions: 0, last_on: ctx.date };
+  row.score = Math.max(-100, Math.min(100, row.score + delta));
+  row.interactions += 1;
+  row.last_on = ctx.date;
+  ctx.save("relationships", row);
+  return row.score;
+}
+
 /** Melhor relacionamento do jogador com membros do partido na UF. */
 export function bestPartyRelationship(ctx: Ctx, person: PersonRow, party: PartyRow): { score: number; withId: string | null } {
   let best = 0;

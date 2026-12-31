@@ -1,4 +1,5 @@
 import { diffDays } from "../../calendar";
+import { presidedChamber } from "../../camara";
 import type { PartyRow, PersonRow } from "../../types";
 import type { StoryCtx } from "../context";
 import type { Effects } from "../effects";
@@ -53,10 +54,7 @@ const pctOf = (b: Binding) => Math.max(5, Math.min(85, Number(b.odds) || 5));
  * Usado pela pauta do gabinete e pela disputa de comissões.
  */
 export function presidesHouse(c: StoryCtx): boolean {
-  const v = c.flag("mesa_pres");
-  if (typeof v !== "string") return false;
-  const [casa, until] = v.split("|");
-  return c.p.office_code === casa && c.date < until;
+  return !!presidedChamber(c.p, c.st, c.date);
 }
 
 /** O biênio que começa na eleição de uma data: dois anos depois, a casa vota de novo. */

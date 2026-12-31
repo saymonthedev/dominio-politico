@@ -535,6 +535,28 @@ export interface BillVotes {
   abstain: number;
   panels?: VotePanel[];
   impeachment?: ImpeachmentInfo;
+  /** projeto de colega na Câmara Municipal ou na Assembleia (camara.ts) */
+  local?: LocalBillInfo;
+  /** votos articulados pelos jogadores: pontos por bancada (positivo: a favor do projeto) */
+  lobby?: Record<string, number>;
+  /** quantas vezes a presidência da Casa adiou a votação */
+  held?: number;
+}
+
+/** De que lado vem o projeto de um colega: a base de quem governa, a oposição ou um interesse específico. */
+export type BillCamp = "BASE" | "OPOSICAO" | "INTERESSE";
+
+export interface LocalBillInfo {
+  tpl: string;
+  camp: BillCamp;
+  /** quem assina, para as telas: uma pessoa fictícia ou uma bancada */
+  author: string;
+  /** o que a população acha, fora da ideologia (-2 rejeita, 2 adora) */
+  pop: number;
+  /** o que a própria Casa quer, fora da ideologia (pontos na inclinação de todas as bancadas) */
+  pull: number;
+  /** por que o projeto divide opiniões */
+  polemic?: string;
 }
 
 export interface PolicyRow {

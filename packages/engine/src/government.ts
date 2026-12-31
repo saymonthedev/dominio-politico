@@ -1,4 +1,6 @@
-import { addDays } from "./calendar";
+import { bumpApproval } from "./approval";
+import { addDays, formatDatePt } from "./calendar";
+import { boostLocal, improveIndicator, type IndicatorArea } from "./economia-local";
 import type { Axis } from "./ideology";
 import { OFFICES, type OfficeCode } from "./ruleset";
 import type { Ctx } from "./state";
@@ -59,7 +61,7 @@ export function monthlyBills(ctx: Ctx): void {
     ctx.save("bills", bill);
     for (const p of ctx.t.persons.values()) {
       if (p.kind === "PLAYER" && p.office_code === "DEP_FEDERAL") {
-        ctx.notify(p.id, "Novo projeto em pauta", `${bill.title}. Votação prevista para ${bill.vote_on}.`, "/jogo/governo");
+        ctx.notify(p.id, "Novo projeto em pauta", `${bill.title}. Votação prevista para ${formatDatePt(bill.vote_on)}.`, "/jogo/governo");
       }
     }
   }
@@ -117,6 +119,17 @@ export function startPolicy(ctx: Ctx, person: PersonRow, kind: string): PolicyRo
   return row;
 }
 
+/** O que cada política muda no lugar de quem governa: indicador, crescimento e o mês em que a conta aperta. */
+const POLICY_LOCAL: Record<string, { area?: IndicatorArea; improve?: number; boost: number }> = {
+  infraestrutura: { area: "infra", improve: 6, boost: 0.9 },
+  social: { boost: 0.5 },
+  ajuste: { boost: -0.4 },
+  seguranca: { boost: 0.2 },
+  saude: { area: "saude", improve: 6, boost: 0.2 },
+  educacao: { area: "educacao", improve: 6, boost: 0.4 },
+  transparencia: { boost: 0.1 },
+};
+
 /** Diário: políticas concluem, atrasam e produzem efeitos. */
 export function dailyPolicies(ctx: Ctx): void {
   for (const pol of ctx.t.policies.values()) {
@@ -146,6 +159,17 @@ export function dailyPolicies(ctx: Ctx): void {
       owner.reputation = Math.max(0, Math.min(100, owner.reputation + (pol.effects.approval ?? 0) * 0.6));
       ctx.save("persons", owner);
     }
+    const st = owner?.kind === "PLAYER" ? ctx.pstate(owner.id) : undefined;
+    if (owner && st && owner.office_code === pol.office_code) {
+      // a aprovação que o jogador vê na tela também sente a entrega
+      bumpApproval(owner, st, ctx.date, (pol.effects.approval ?? 0) * 0.6, `Concluiu: ${pol.title}`);
+      ctx.save("person_states", st);
+    }
+    const local = POLICY_LOCAL[pol.kind];
+    if (local && pol.geo !== "BR") {
+      if (local.area && local.improve) improveIndicator(ctx, pol.geo, local.area, local.improve);
+      boostLocal(ctx, pol.geo, local.boost);
+    }
     if (pol.office_code === "PRESIDENTE") {
       ctx.world.gov.approval = Math.max(5, Math.min(90, ctx.world.gov.approval + (pol.effects.approval ?? 0)));
       ctx.world.gov.fiscal_stance = Math.max(-1, Math.min(1, ctx.world.gov.fiscal_stance + (pol.effects.fiscal ?? 0)));
@@ -160,7 +184,7 @@ export function dailyPolicies(ctx: Ctx): void {
         ctx.save("parties", party);
       }
     }
-    ctx.publish("POLICY_DONE", { facts: { title: pol.title, status: "concluído", body: `${OFFICES[pol.office_code].name} em ${geoName(pol.geo, ctx.s)} entrega a política anunciada em ${pol.started_on}.` }, geography: ufOfGeo(pol.geo) });
+    ctx.publish("POLICY_DONE", { facts: { title: pol.title, status: "concluído", body: `${OFFICES[pol.office_code].name} em ${geoName(pol.geo, ctx.s)} entrega a política anunciada em ${formatDatePt(pol.started_on)}.` }, geography: ufOfGeo(pol.geo) });
     ctx.notify(pol.owner_person_id, "Política concluída", `${pol.title} foi concluída.`, "/jogo/governo");
   }
 }

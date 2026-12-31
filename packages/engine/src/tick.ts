@@ -1,7 +1,7 @@
 import { clockTarget, usesRounds } from "./clock";
 import { monthlyFamily } from "./family";
 import { partyInvitations, processAffiliationRequests } from "./affiliation";
-import { addDays, day, diffDays, month, weekday } from "./calendar";
+import { addDays, day, diffDays, formatDatePt, month, weekday } from "./calendar";
 import { dailyCrime, monthlyCrime } from "./crime";
 import { weeklyScandal } from "./crise";
 import { copomMeeting, isCopomDay, monthlyEconomy } from "./economy";
@@ -20,6 +20,9 @@ import {
 } from "./elections";
 import { dailyPolicies, monthlyBills, monthlyFiscalStance } from "./government";
 import { dailyVotes, monthlyImpeachments } from "./plenario";
+import { monthlyLocalBills } from "./camara";
+import { monthlyAmendments } from "./emendas";
+import { monthlyGovernor } from "./governador";
 import { monthlyCabinets } from "./secretariado";
 import { dailyBetween, monthlyBetween } from "./entre-eleicoes";
 import { monthlyBudgets } from "./orcamento";
@@ -58,7 +61,7 @@ function electionCalendarDay(ctx: Ctx, e: ElectionRow): void {
     ctx.publish("ELECTION_CALENDAR", {
       facts: {
         title: `Começa o ano eleitoral de ${e.year}`,
-        body: `${e.kind === "GERAL" ? "Eleições gerais (Presidência, governos, Senado, Câmara e Assembleias)" : "Eleições municipais (prefeituras e câmaras)"} em ${e.first_round}. Prazo de filiação: ${cal.filiationDeadline}. ${era.notes.join(" ")}`,
+        body: `${e.kind === "GERAL" ? "Eleições gerais (Presidência, governos, Senado, Câmara e Assembleias)" : "Eleições municipais (prefeituras e câmaras)"} em ${formatDatePt(e.first_round)}. Prazo de filiação: ${formatDatePt(cal.filiationDeadline)}. ${era.notes.join(" ")}`,
       },
       importance: 3,
     });
@@ -76,7 +79,7 @@ function electionCalendarDay(ctx: Ctx, e: ElectionRow): void {
   if (d === cal.conventionStart && e.status === "PRE_CAMPANHA") {
     e.status = "CONVENCOES";
     ctx.save("elections", e);
-    ctx.publish("ELECTION_CALENDAR", { facts: { title: "Começa o período de convenções partidárias", body: `Até ${cal.conventionEnd}, os partidos definem candidaturas e coligações.` } });
+    ctx.publish("ELECTION_CALENDAR", { facts: { title: "Começa o período de convenções partidárias", body: `Até ${formatDatePt(cal.conventionEnd)}, os partidos definem candidaturas e coligações.` } });
   }
   if (d === cal.conventionEnd) {
     registerSlate(ctx, e);
@@ -92,7 +95,7 @@ function electionCalendarDay(ctx: Ctx, e: ElectionRow): void {
     ctx.save("elections", e);
     scheduleDebates(ctx, e, 1);
     campaignKickoff(ctx, e);
-    ctx.publish("ELECTION_CALENDAR", { facts: { title: "Começa a campanha eleitoral oficial", body: `Propaganda nas ruas e na internet está liberada. Primeiro turno em ${e.first_round}.` }, importance: 2 });
+    ctx.publish("ELECTION_CALENDAR", { facts: { title: "Começa a campanha eleitoral oficial", body: `Propaganda nas ruas e na internet está liberada. Primeiro turno em ${formatDatePt(e.first_round)}.` }, importance: 2 });
   }
   if (e.status === "CAMPANHA" || e.status === "SEGUNDO_TURNO") {
     dailyCampaign(ctx, e);
@@ -276,6 +279,9 @@ export function advanceDay(ctx: Ctx): void {
     step("economia do mês", d, () => monthlyEconomy(ctx));
     step("postura fiscal", d, () => monthlyFiscalStance(ctx));
     step("projetos do mês", d, () => monthlyBills(ctx));
+    step("projetos dos vereadores e deputados", d, () => monthlyLocalBills(ctx));
+    step("pedidos de emenda", d, () => monthlyAmendments(ctx));
+    step("governador e prefeituras", d, () => monthlyGovernor(ctx));
     step("crimes do mês", d, () => monthlyCrime(ctx));
     step("pedidos de impeachment", d, () => monthlyImpeachments(ctx));
     step("secretariados", d, () => monthlyCabinets(ctx));

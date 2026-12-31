@@ -1,4 +1,4 @@
-import { addDays, diffDays } from "../calendar";
+import { addDays, diffDays, formatDatePt } from "../calendar";
 import { usesRounds } from "../clock";
 import { isJailed } from "../crime";
 import { Ctx, type WorldState } from "../state";
@@ -225,7 +225,7 @@ function sweepPending(c: StoryCtx): void {
       const r = resolveStory(c.ctx, c.p.id, ev.id, fallback, true);
       if (r.ok && ev.kind !== "INFO") {
         const label = ev.choices.find((x) => x.id === fallback)?.label ?? "";
-        c.ctx.notify(c.p.id, `Prazo vencido: ${ev.title}`, `Sem resposta até ${ev.expires}, valeu: "${label}". ${r.outcome ?? ""}`, "/jogo/carreira#historia");
+        c.ctx.notify(c.p.id, `Prazo vencido: ${ev.title}`, `Sem resposta até ${formatDatePt(ev.expires)}, valeu: "${label}". ${r.outcome ?? ""}`, "/jogo/carreira#historia");
       }
     }
   }

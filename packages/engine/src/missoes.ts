@@ -36,9 +36,12 @@ const MAIN: Record<CareerStage, { cats: ActionCategory[]; label: string }> = {
   MANDATO: { cats: ["MANDATO"], label: "Faça 3 ações de mandato" },
 };
 
+/** Quem comanda uma secretaria ou um ministério: a missão principal é na pasta (ou no partido). */
+const PASTA_MAIN: { cats: ActionCategory[]; label: string } = { cats: ["PASTA", "PARTIDO", "MEU_PARTIDO", "COMANDO"], label: "Faça 3 ações na sua pasta ou no partido" };
+
 /** As missões desta semana para a etapa da carreira. */
-export function missionsFor(p: Pick<PersonRow, "stage">): Mission[] {
-  const main = MAIN[p.stage] ?? MAIN.CIDADAO;
+export function missionsFor(p: Pick<PersonRow, "stage">, st?: Pick<PersonStateRow, "story">): Mission[] {
+  const main = st?.story?.secretaria ? PASTA_MAIN : (MAIN[p.stage] ?? MAIN.CIDADAO);
   return [
     { id: "principal", label: main.label, goal: 3, reward: { energy: 15, capital: 3 }, cats: main.cats },
     { id: "vida", label: "Cuide da vida: 1 ação com a família, a saúde ou os bens", goal: 1, reward: { energy: 10, capital: 0 }, cats: ["VIDA", "BENS"] },
@@ -53,7 +56,7 @@ export function missionProgress(ctx: Ctx, p: PersonRow, st: PersonStateRow, cate
   const week = weekOf(ctx.date);
   if (story.missions?.week !== week) story.missions = { week, count: {}, done: [] };
   const m = story.missions;
-  const list = missionsFor(p);
+  const list = missionsFor(p, st);
   const notes: string[] = [];
   for (const x of list) {
     if (m.done.includes(x.id) || (x.cats && !x.cats.includes(category))) continue;
@@ -76,6 +79,6 @@ export function missionProgress(ctx: Ctx, p: PersonRow, st: PersonStateRow, cate
 export function missionsView(p: Pick<PersonRow, "stage">, st: Pick<PersonStateRow, "story">, date: ISODate) {
   const week = weekOf(date);
   const m = st.story?.missions?.week === week ? st.story.missions : null;
-  const items = missionsFor(p).map((x) => ({ ...x, count: Math.min(x.goal, m?.count[x.id] ?? 0), done: !!m?.done.includes(x.id) }));
+  const items = missionsFor(p, st).map((x) => ({ ...x, count: Math.min(x.goal, m?.count[x.id] ?? 0), done: !!m?.done.includes(x.id) }));
   return { week, items, all: !!m?.done.includes("semana") };
 }

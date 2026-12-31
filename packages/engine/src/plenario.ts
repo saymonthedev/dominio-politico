@@ -1,6 +1,7 @@
 import type { ActionDef, ActionResult } from "./actions";
 import { bumpApproval, publicApproval } from "./approval";
 import { addDays, addMonths, formatDatePt } from "./calendar";
+import { cityNow } from "./cities";
 import { geoName, ufOfGeo } from "./elections";
 import { genderOf, officeTitle } from "./gender";
 import { isCapital, ofState, UF_BY_CODE } from "./geo";
@@ -47,7 +48,7 @@ export function chamberName(chamber: string, s?: { cities?: Ctx["s"]["cities"] }
 }
 
 /** Nome curto da Casa, para o passo da votação: "Câmara", "Senado", "Assembleia", "Câmara Municipal". */
-function shortChamber(chamber: string): { name: string; at: string } {
+export function shortChamber(chamber: string): { name: string; at: string } {
   if (chamber === CHAMBER_CAMARA) return { name: "Câmara", at: "na Câmara" };
   if (chamber === CHAMBER_SENADO) return { name: "Senado", at: "no Senado" };
   if (chamber === "ASSEMBLEIA:DF") return { name: "Câmara Legislativa", at: "na Câmara Legislativa" };
@@ -131,6 +132,108 @@ function playerOrientation(ctx: Ctx, partyId: string, bill: Pick<BillRow, "id" |
 
 type VoteKind = "PL" | "PEC" | "IMPEACHMENT";
 
+const isFederal = (chamber: string) => chamber === CHAMBER_CAMARA || chamber === CHAMBER_SENADO;
+
+/** Partido de quem governa a esfera da Casa: o prefeito (Câmara Municipal), o governador (Assembleia) ou o presidente. */
+export function executivePartyOf(ctx: Ctx, chamber: string): PartyRow | null {
+  const [kind, geo = ""] = chamber.split(":");
+  let id: string | null | undefined;
+  if (isFederal(chamber)) id = ctx.person(ctx.world.gov.president_id)?.party_id;
+  else if (kind === "MUNICIPAL") id = cityNow(ctx.s, geo)?.mayor?.partyId;
+  else for (const m of ctx.t.mandates.values()) if (m.status === "ATIVO" && m.office_code === "GOVERNADOR" && m.geo === geo) id = ctx.person(m.person_id)?.party_id;
+  return (id && ctx.t.parties.get(id)) || null;
+}
+
+/** O quanto um partido está com quem governa a cidade ou o estado (-1 oposição, 1 base), pela distância entre os dois. */
+export function localAlignment(party: PartyRow, exec: PartyRow | null): number {
+  if (!exec) return 0;
+  if (party.id === exec.id) return 1;
+  return Math.max(-1, Math.min(1, (ideologyAffinity(party.ideology, exec.ideology) - 0.76) / 0.16));
+}
+
+/**
+ * Inclinação de cada bancada num projeto, em pontos (positivo: a favor): a posição do partido no tema,
+ * o lado de quem governa a esfera, o interesse da própria Casa e os votos que os jogadores articularam.
+ */
+export function benchLean(ctx: Ctx, bill: BillRow): (party: PartyRow) => number {
+  const federal = isFederal(bill.chamber);
+  const exec = !federal && bill.gov_position ? executivePartyOf(ctx, bill.chamber) : null;
+  return (party) => {
+    const position = (party.ideology[bill.axis as Axis] ?? 0) * bill.direction;
+    const side = federal ? party.gov_alignment : localAlignment(party, exec);
+    return position + bill.gov_position * side * 30 + (bill.votes.local?.pull ?? 0) + (bill.votes.lobby?.[party.id] ?? 0);
+  };
+}
+
+/** Apoio de cada bancada ao projeto (0 a 1). */
+const billSupport = (ctx: Ctx, bill: BillRow) => {
+  const lean = benchLean(ctx, bill);
+  return (party: PartyRow) => 1 / (1 + Math.exp(-lean(party) / 25));
+};
+
+/** Chance de cada voto da bancada ser sim: a disciplina do partido ou a orientação de um jogador que o preside. */
+const yesChance = (party: PartyRow, s: number, led: { vote: VoteChoice; loyal: number } | null) => (led ? led.loyal * (led.vote === "SIM" ? 1 : 0) + (1 - led.loyal) * s : party.discipline * (s > 0.5 ? 1 : 0) + (1 - party.discipline) * s);
+
+export interface BenchForecast {
+  id: string;
+  acronym: string;
+  color: string;
+  seats: number;
+  /** chance de cada voto ser sim (0 a 1) */
+  p: number;
+  lean: "SIM" | "NAO" | "DIVIDIDA";
+  /** votos articulados por jogadores (pontos) */
+  lobby: number;
+}
+
+export interface BillForecast {
+  seats: number;
+  yes: number;
+  no: number;
+  /** votos sim que o projeto precisa, se todos aparecerem */
+  needed: number;
+  verdict: "PASSA" | "CAI" | "INDEFINIDO";
+  benches: BenchForecast[];
+}
+
+/** Previsão do placar com as bancadas como estão agora (a do cafezinho: no dia, muda um pouco). */
+export function billForecast(ctx: Ctx, bill: BillRow): BillForecast {
+  const support = billSupport(ctx, bill);
+  const benches: BenchForecast[] = [];
+  let yes = 0;
+  let no = 0;
+  let seats = 0;
+  for (const { party, seats: n } of chamberSeats(ctx, bill.chamber)) {
+    const p = yesChance(party, support(party), playerOrientation(ctx, party.id, bill));
+    let mine = 0;
+    for (const [pid, v] of Object.entries(bill.player_votes ?? {})) {
+      const who = ctx.person(pid);
+      if (!who || who.party_id !== party.id || chamberOf(who) !== bill.chamber || mine >= n) continue;
+      mine++;
+      if (v === "SIM") yes++;
+      else if (v === "NAO") no++;
+    }
+    yes += (n - mine) * 0.92 * p;
+    no += (n - mine) * 0.92 * (1 - p);
+    seats += n;
+    benches.push({ id: party.id, acronym: party.acronym, color: party.color, seats: n, p, lean: p > 0.6 ? "SIM" : p < 0.4 ? "NAO" : "DIVIDIDA", lobby: bill.votes.lobby?.[party.id] ?? 0 });
+  }
+  benches.sort((a, b) => b.seats - a.seats || a.acronym.localeCompare(b.acronym));
+  const pec = isPec(bill);
+  const needed = pec ? Math.ceil((seats * 3) / 5) : Math.floor((yes + no) / 2) + 1;
+  // folga menor do que o vaivém normal do dia: indefinido
+  const slack = Math.max(1, Math.sqrt(seats) * 0.6);
+  const gap = pec ? yes - needed : yes - no;
+  return { seats, yes: Math.round(yes), no: Math.round(no), needed, verdict: gap > slack ? "PASSA" : gap < -slack ? "CAI" : "INDEFINIDO", benches };
+}
+
+/** O que o eleitorado do estado acha do projeto (positivo: a favor): a ideologia de cada grupo e o que é popular por si. */
+export function electorateLean(ctx: Ctx, uf: string, bill: BillRow): number {
+  let lean = 0;
+  for (const sg of ctx.t.voter_segments.values()) if (sg.uf === uf) lean += (sg.ideology[bill.axis as Axis] ?? 0) * sg.weight;
+  return lean * bill.direction + (bill.votes.local?.pop ?? 0) * 14;
+}
+
 /**
  * Uma votação no plenário: cada cadeira vota conforme a posição da bancada (com a disciplina do
  * partido), parte falta e parte se abstém; os jogadores da Casa votam por conta própria.
@@ -158,7 +261,7 @@ function runVote(ctx: Ctx, bill: BillRow, kind: VoteKind, step: string, support:
     const mine = byParty.get(party.id) ?? [];
     const row: VotePanelParty = { id: party.id, acronym: party.acronym, seats: n, yes: 0, no: 0, abstain: 0, absent: 0, orientation: led?.vote ?? (Math.abs(s - 0.5) < 0.08 ? "LIBERADA" : s > 0.5 ? "SIM" : "NAO") };
     // com orientação de um jogador: quem apoia a presidência segue; o resto vota pela própria cabeça
-    const p = led ? led.loyal * (led.vote === "SIM" ? 1 : 0) + (1 - led.loyal) * s : party.discipline * (s > 0.5 ? 1 : 0) + (1 - party.discipline) * s;
+    const p = yesChance(party, s, led);
     for (let i = mine.length; i < n; i++) {
       const r = rng.float();
       if (r < absentRate) row.absent++;
@@ -226,12 +329,8 @@ export function dailyVotes(ctx: Ctx): void {
 
 /** Projeto de lei ou PEC: Câmara dos Deputados e, se aprovado, Senado; aprovado nas duas, vai à sanção. */
 function voteBill(ctx: Ctx, bill: BillRow): void {
-  const federal = bill.chamber === CHAMBER_CAMARA || bill.chamber === CHAMBER_SENADO;
-  const support = (party: PartyRow) => {
-    const position = (party.ideology[bill.axis as Axis] ?? 0) * bill.direction;
-    const govPull = federal ? bill.gov_position * party.gov_alignment * 30 : 0;
-    return 1 / (1 + Math.exp(-(position + govPull) / 25));
-  };
+  const federal = isFederal(bill.chamber);
+  const support = billSupport(ctx, bill);
   const kind: VoteKind = isPec(bill) ? "PEC" : "PL";
   const atCamara = bill.chamber === CHAMBER_CAMARA;
   const house = shortChamber(bill.chamber);
@@ -243,7 +342,9 @@ function voteBill(ctx: Ctx, bill: BillRow): void {
   }
   const panels = [...(bill.votes.panels ?? []), panel];
   bill.votes = { ...bill.votes, yes: panel.yes, no: panel.no, abstain: panel.abstain, panels };
-  const govNote = bill.gov_position === 0 ? (federal ? "O governo liberou a bancada." : "") : (bill.gov_position > 0) === panel.approved ? "Vitória do governo no plenário." : "Derrota para o governo no plenário.";
+  // na Câmara Municipal e na Assembleia, quem ganha ou perde é a prefeitura ou o governo do estado
+  const gov = federal ? { de: "do governo", para: "para o governo" } : bill.chamber.startsWith("MUNICIPAL") ? { de: "da prefeitura", para: "para a prefeitura" } : { de: "do governo do estado", para: "para o governo do estado" };
+  const govNote = bill.gov_position === 0 ? (federal ? "O governo liberou a bancada." : "") : (bill.gov_position > 0) === panel.approved ? `Vitória ${gov.de} no plenário.` : `Derrota ${gov.para} no plenário.`;
   notifyMembers(ctx, panel, bill.title);
   orientationResult(ctx, bill, panel);
   if (panel.approved && atCamara) {
@@ -298,8 +399,7 @@ function playerVoteConsequences(ctx: Ctx, p: PersonRow, bill: BillRow, vote: Vot
   const st = ctx.pstate(p.id);
   if (!party || !st) return;
   // se um jogador que preside o partido orientou a bancada, a linha é a dele; quem orienta não vota contra si mesmo
-  const federal = bill.chamber === CHAMBER_CAMARA || bill.chamber === CHAMBER_SENADO;
-  const partyLine = playerOrientation(ctx, party.id, bill)?.vote ?? ((party.ideology[bill.axis as Axis] ?? 0) * bill.direction + (federal ? bill.gov_position * party.gov_alignment * 30 : 0) > 0 ? "SIM" : "NAO");
+  const partyLine = partyLineOn(ctx, bill, party);
   if (commandedChambers(ctx, p, st).includes(bill.chamber) && vote !== partyLine) return playerVoteElectorate(ctx, p, st, bill, vote);
   if (vote !== "ABSTENCAO" && vote !== partyLine) {
     st.party_standing = Math.max(0, st.party_standing - 8 * party.discipline);
@@ -310,10 +410,17 @@ function playerVoteConsequences(ctx: Ctx, p: PersonRow, bill: BillRow, vote: Vot
   playerVoteElectorate(ctx, p, st, bill, vote);
 }
 
+/** Como o partido orienta a bancada num projeto: a posição dele no tema e de que lado está (ou a orientação do jogador que o preside). */
+export function partyLineOn(ctx: Ctx, bill: BillRow, party: PartyRow): "SIM" | "NAO" {
+  const led = playerOrientation(ctx, party.id, bill)?.vote;
+  if (led === "SIM" || led === "NAO") return led;
+  // os votos que alguém articulou mudam a bancada, não a linha da direção
+  return benchLean(ctx, bill)(party) - (bill.votes.lobby?.[party.id] ?? 0) > 0 ? "SIM" : "NAO";
+}
+
 /** O que o eleitorado do estado acha do voto do jogador. */
 function playerVoteElectorate(ctx: Ctx, p: PersonRow, st: PersonStateRow, bill: BillRow, vote: VoteChoice): void {
-  const segs = [...ctx.t.voter_segments.values()].filter((s) => s.uf === p.uf);
-  const ufPosition = segs.reduce((s, sg) => s + (sg.ideology[bill.axis as Axis] ?? 0) * sg.weight, 0) * bill.direction;
+  const ufPosition = electorateLean(ctx, p.uf, bill);
   const aligned = (vote === "SIM" && ufPosition > 0) || (vote === "NAO" && ufPosition < 0);
   p.reputation = Math.max(0, Math.min(100, p.reputation + (aligned ? 1 : -1)));
   ctx.save("persons", p);

@@ -25,6 +25,11 @@ import { defaultLeaderCity, nudgeInternal, PARTY_JOB_OPTIONS, PARTY_JOBS, SUPPOR
 import { addToSlate, officeWord, removeFromSlate, slateOfficeOptions, slateView } from "./chapa";
 import { cityChoices } from "./forca";
 import { orientableBills } from "./plenario";
+import { camaraParamOptions } from "./camara";
+import { amendmentParamOptions } from "./emendas";
+import { governorParamOptions } from "./governador";
+import { workPlaces, workSizeOptions } from "./obras";
+import { portfolioParamOptions } from "./pasta";
 import { genderOf } from "./gender";
 import { OFFICES, type OfficeCode } from "./ruleset";
 import type { Rng } from "./rng";
@@ -617,9 +622,13 @@ export const LIFE_ACTIONS: ActionDef[] = [...LIFE, ...FAMILY_ACTIONS, ...BENS, .
 
 /** Opções para os parâmetros novos (bairro, padrão, carro, pagamento, filiados). */
 export function lifeParamOptions(ctx: Ctx, p: PersonRow, st: PersonStateRow, type: string): Array<{ value: string; label: string }> | undefined {
-  const ticket = ticketParamOptions(ctx, p, type);
+  const ticket = ticketParamOptions(ctx, p, type) ?? camaraParamOptions(ctx, p, type) ?? amendmentParamOptions(ctx, p, st, type) ?? governorParamOptions(ctx, p, st, type) ?? portfolioParamOptions(ctx, st, type);
   if (ticket) return ticket;
   switch (type) {
+    case "work_size":
+      return workSizeOptions(ctx, p, st);
+    case "work_place":
+      return workPlaces(ctx, p);
     case "bairro":
       return bairroOptions(ctx, p);
     case "crisis_ally":

@@ -8,6 +8,7 @@ export function QuickAction({
   action,
   params,
   label,
+  short,
   tone = "primary",
   size = "sm",
   icon,
@@ -18,6 +19,8 @@ export function QuickAction({
   action: string;
   params?: Record<string, string>;
   label: string;
+  /** texto do botão quando o espaço é pouco (o nome inteiro fica no aviso e para leitores de tela) */
+  short?: string;
   tone?: "primary" | "gold" | "ghost" | "danger" | "on-dark";
   size?: "sm" | "lg";
   icon?: string;
@@ -35,9 +38,10 @@ export function QuickAction({
       full={full}
       loading={pending}
       disabled={locked}
+      aria-label={short && !pending ? label : undefined}
       onClick={() => run(action, params ?? {}, label, (r) => onDone?.(r.ok))}
     >
-      {pending ? phrase : label}
+      {pending ? phrase : short ?? label}
     </Button>
   );
 }

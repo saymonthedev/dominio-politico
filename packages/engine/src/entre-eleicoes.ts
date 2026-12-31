@@ -3,6 +3,7 @@ import { formatDatePt, type ISODate } from "./calendar";
 import { cityName } from "./cities";
 import { genderOf, officeTitle } from "./gender";
 import { ideologyAffinity } from "./ideology";
+import { monthlyPortfolio } from "./pasta";
 import { basePostNames } from "./secretariado";
 import type { Ctx } from "./state";
 import { storyOf } from "./story/state";
@@ -58,9 +59,22 @@ export interface SecretariaState {
   mandate: string;
   post: string;
   since: ISODate;
+  /** desempenho da pasta, 0 a 100 (pasta.ts) */
+  perf?: number;
+  /** programas em andamento */
+  programs?: import("./pasta").PastaProgram[];
+  /** programa entregue → quando */
+  delivered?: Record<string, ISODate>;
+  /** quantas entregas deram certo */
+  done?: number;
+  /** reforços de verba conquistados no ano (0 a 3) e quando foi o último pedido */
+  verba?: number;
+  asked?: ISODate;
+  /** último projeto próprio levado ao governante */
+  pitch?: ISODate;
 }
 
-export interface SecretariaInvite extends Omit<SecretariaState, "since"> {
+export interface SecretariaInvite extends Pick<SecretariaState, "by" | "byName" | "office" | "geo" | "mandate" | "post"> {
   until: ISODate;
 }
 
@@ -283,14 +297,15 @@ export const BETWEEN_ACTIONS: ActionDef[] = [
       story.confianca = null;
       story.secretaria = { by: inv.by, byName: inv.byName, office: inv.office, geo: inv.geo, mandate: inv.mandate, post: inv.post, since: ctx.date };
       p.reputation = Math.min(100, p.reputation + 1);
-      return { ok: true, message: `Você tomou posse na ${inv.post}, no governo de ${inv.byName}. A profissão fica em licença; o salário entra no fechamento do mês.${left}` };
+      return { ok: true, message: `Você tomou posse na ${inv.post}, no governo de ${inv.byName}. Lance programas, brigue por verba e cuide do desempenho da pasta na tela Mandato. A profissão fica em licença; o salário entra no fechamento do mês.${left}` };
     },
   },
   {
     id: "deixar_secretaria",
     label: "Deixar a pasta no governo",
     description: "Pedir para sair da secretaria (ou do ministério) e voltar à profissão.",
-    category: "BASE",
+    confirm: "Você sai do governo agora, perde o salário do cargo e os programas da pasta param.",
+    category: "PASTA",
     energy: 0,
     available: (_ctx, _p, st) => (st.story?.secretaria ? null : "Você não comanda nenhuma pasta."),
     run: ({ ctx, p, st }) => {
@@ -403,7 +418,8 @@ export function monthlyBetween(ctx: Ctx): void {
       ctx.save("persons", p);
       touched = true;
     }
-    if (st.story.secretaria) {
+    if (st.story.secretaria && monthlyPortfolio(ctx, p, st)) touched = true;
+    else if (st.story.secretaria) {
       // no governo: prestígio, nome conhecido no estado e espaço no partido
       p.reputation = Math.min(100, Math.round((p.reputation + 0.4) * 10) / 10);
       p.visibility = Math.min(100, p.visibility + 1);

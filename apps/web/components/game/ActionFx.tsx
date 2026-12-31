@@ -16,6 +16,7 @@ const PHRASES: Record<string, string[]> = {
   MEU_PARTIDO: ["Reunindo a executiva…", "Ajustando a chapa…", "Registrando a decisão…"],
   FINANCAS: ["Abrindo o extrato…", "Fechando as contas…", "Registrando a operação…"],
   CRISE: ["Reunindo a assessoria…", "Medindo o estrago…", "Esperando a repercussão…"],
+  PASTA: ["Chamando a equipe…", "Abrindo a agenda da pasta…", "Assinando os papéis…"],
 };
 const GENERIC = ["Agindo…", "Processando o dia…", "Registrando…"];
 

@@ -3410,7 +3410,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .vpanel__parties th i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .vpanel__parties th small { color: var(--apagado); font-weight: 400; }
 .vpanels { display: grid; gap: 10px; }
-.vpanels > details > summary { cursor: pointer; font-size: .8rem; color: var(--apagado); margin-bottom: 8px; }
+.vpanels > details > summary, details.vpanels > summary { cursor: pointer; font-size: .8rem; color: var(--apagado); margin-bottom: 8px; }
 @media (max-width: 520px) { .vpanel__board { grid-template-columns: repeat(2, 1fr); } }
 
 /* Secretariado e ministérios (sugestão do jogador Gabriel do Valle) */
@@ -3737,3 +3737,77 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .plist li { display: grid; gap: 2px; padding-left: 12px; border-left: 3px solid var(--linha); }
 .plist small { font-size: .76rem; color: var(--apagado); }
 .aprov a.is-me { box-shadow: inset 0 0 0 2px var(--faixa); }
+
+/* ---------- Economia: país, estado e cidade ---------- */
+.eco-nav { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 16px; }
+.eco-nav .seg { align-self: end; }
+.eco-nav > :not(.seg) { min-width: 210px; }
+.ecocols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.ecocols__side { display: grid; gap: 16px; }
+.ecosub { margin: 18px 0 8px; font-size: .92rem; }
+.ecorank { list-style: none; margin: 0; padding: 0; display: grid; }
+.ecorank a { display: grid; grid-template-columns: 26px minmax(0, 1fr) 76px 92px; gap: 10px; align-items: center; padding: 9px 8px; border-bottom: 1px solid var(--linha); border-radius: 10px; color: var(--tinta); text-decoration: none; }
+.ecorank li:last-child a { border-bottom-color: transparent; }
+.ecorank a:hover { background: var(--rebaixada); }
+.ecorank a.is-me { background: var(--faixa-suave); }
+.ecorank__pos { color: var(--apagado); font-size: .8rem; text-align: right; }
+.ecorank__who { display: grid; min-width: 0; }
+.ecorank__who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ecorank__who span, .ecorank__num span { font-size: .76rem; color: var(--apagado); }
+.ecorank__num { display: grid; justify-items: end; }
+.ecorank .is-ok, .ecodrv .is-ok { color: var(--mata); }
+.ecorank .is-bad, .ecodrv .is-bad { color: var(--urgente); }
+.ecodrv { list-style: none; margin: 0 0 10px; padding: 0; display: grid; }
+.ecodrv li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px dashed var(--linha); font-size: .88rem; }
+.ecodrv li:last-child { border-bottom: 0; }
+@media (max-width: 860px) { .ecocols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) {
+  .eco-nav > * { width: 100%; }
+  .eco-nav .seg { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .eco-nav .seg a { text-align: center; }
+  .ecorank a { grid-template-columns: 22px minmax(0, 1fr) 58px 78px; gap: 8px; padding: 9px 2px; }
+}
+
+/* tela do governo: pauta da Casa com previsão, cidades do estado, emendas e a pasta */
+.anchor { scroll-margin-top: 84px; }
+.bill--house { gap: 10px; }
+.bill__facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: .82rem; color: var(--apagado); line-height: 1.45; }
+.bill__facts b { color: var(--tinta); font-weight: 600; }
+.fcast { display: grid; gap: 7px; padding: 10px 12px; border-radius: 12px; background: var(--rebaixada); }
+.fcast .vote-split { background: var(--cartao); }
+.fcast__top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .76rem; color: var(--apagado); }
+.bill--house .bill__foot { margin-top: 0; }
+.bill--house .pr-fold { margin-top: 0; }
+.benchlist { list-style: none; margin: 8px 0 0; padding: 0; display: grid; }
+.benchlist li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--linha); }
+.benchlist .pend__actions { flex: none; }
+.benchlist__who { display: grid; grid-template-columns: 10px auto; gap: 0 8px; align-items: center; }
+.benchlist__who i { width: 10px; height: 10px; border-radius: 3px; box-shadow: 0 0 0 1px var(--linha); }
+.benchlist__who b { font-size: .86rem; }
+.benchlist__who small { grid-column: 2; font-size: .74rem; color: var(--apagado); }
+.citybox { display: grid; gap: 12px; margin-top: 12px; padding: 14px; border-radius: 14px; background: var(--rebaixada); }
+.citybox__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.citybox__top h3 { margin: 0; font-size: 1.05rem; line-height: 1.3; }
+.citybox__top small { color: var(--apagado); font-size: .8rem; }
+.citybox > p { margin: 0; }
+.citybox .mrow__bar { background: var(--cartao); }
+.citybox__acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.citybox__acts > .muted { flex-basis: 100%; }
+.citylist { margin-top: 12px; }
+.cityrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 8px; border-bottom: 1px solid var(--linha); border-radius: 10px; color: var(--tinta); text-decoration: none; }
+.cityrow:hover { background: var(--rebaixada); }
+.cityrow.is-me { background: var(--faixa-suave); }
+.cityrow span { display: grid; min-width: 0; }
+.cityrow b { font-size: .88rem; }
+.cityrow small { font-size: .76rem; color: var(--apagado); }
+.cityrow em { font-style: normal; font-weight: 600; font-size: .86rem; }
+.cityrow em.is-ok { color: var(--mata); }
+.cityrow em.is-bad { color: var(--urgente); }
+.kpis--slim { margin: 12px 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 520px) {
+  .bill__head { flex-wrap: wrap; gap: 2px 10px; }
+  .bill__head > b { flex: 1 1 100%; }
+  .kpis--slim { gap: 8px; }
+  .kpis--slim .kpi { padding: 10px; align-content: start; }
+}
+#pasta .citybox__top { margin-bottom: 10px; }

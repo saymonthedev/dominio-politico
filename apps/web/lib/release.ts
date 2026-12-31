@@ -12,18 +12,19 @@ export interface Release {
 
 /** Com a assinatura ligada (chave do Mercado Pago na Vercel). */
 export const RELEASE: Release = {
-  id: "2026-12-31-familia-e-crises",
+  id: "2026-12-31-governar",
   date: "31 de dezembro de 2026",
-  title: "Sua família nas urnas",
-  lede: "Parentes em todas as eleições, pesquisa antes da candidatura, mapa dos seus votos e uma tela só para sair de escândalos.",
+  title: "Governar ficou maior",
+  lede: "Mais decisões para quem tem mandato ou pasta no governo, e a economia de cada estado e de cada cidade.",
   items: [
     { icon: "gift", text: "Ainda dá tempo: o presente de boas festas, R$ 100 mil de dinheiro do jogo, fica no aviso do topo até 10 de janeiro." },
-    { icon: "users", text: "Lance o cônjuge, os filhos e outros parentes em qualquer eleição, para qualquer cargo. Cada um faz a própria campanha, e você apoia, doa ou divide a agenda. Em Família dá para montar o visual de todos." },
-    { icon: "chart", text: "Antes de anunciar a candidatura, encomende uma pesquisa e veja como o seu nome sai em cada cargo." },
-    { icon: "map", text: "Depois da votação, um mapa mostra onde saíram os seus votos, cidade por cidade ou bairro por bairro." },
-    { icon: "megaphone", text: "Quem governa um estado acompanha as eleições das cidades e sobe no palanque de quem apoia para prefeito." },
-    { icon: "alert", text: "Escândalos: veja o que pesou contra você, quanto a investigação andou e as saídas, com o efeito e o custo de cada uma. O que você diz em entrevista fica gravado." },
-    { icon: "sliders", text: "A aprovação de cada político está em Ranking. Na página de cada pessoa você compara as posições dela com as suas, e em Finanças vê quanto ganha cada cargo e resgata o dinheiro não declarado, com o risco à vista." },
+    { icon: "chart", text: "Economia agora tem País, Estado e Cidade, com números do IBGE no ponto de partida: crescimento, emprego, renda, dívida e o que move cada lugar. Obra entregue mexe na conta." },
+    { icon: "ballot", text: "Vereadores e deputados: os colegas também apresentam projetos, até os polêmicos. Veja a previsão do placar, peça votos às bancadas e, se você preside a Casa, decida quando cada um vai a voto." },
+    { icon: "coins", text: "Prefeitos pedem emendas a parlamentares e bancadas. Se o parlamentar for jogador, é ele quem responde." },
+    { icon: "home", text: "Prefeitos, governadores e presidente propõem qualquer obra: você dá o nome e escolhe a área, o tamanho e o lugar." },
+    { icon: "pin", text: "Governadores visitam cidades, reúnem prefeitos e anunciam investimentos. Cada prefeitura cobra o que foi prometido." },
+    { icon: "briefcase", text: "Quem comanda uma secretaria ou um ministério lança programas, propõe projetos e briga por verba. Pasta parada custa o cargo." },
+    { icon: "users", text: "Chegaram também: parentes em todas as eleições, pesquisa antes da candidatura, mapa dos seus votos e a tela Escândalos." },
   ],
 };
 

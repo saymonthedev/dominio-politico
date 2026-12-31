@@ -1,6 +1,11 @@
 import { checkAchievements } from "./achievements";
 import { LIFE_ACTIONS } from "./actions-life";
 import { chamberOf, executiveMandate, isImpeachment, openImpeachmentOf, PLENARIO_ACTIONS, vacateExecutive, votableBills } from "./plenario";
+import { CAMARA_ACTIONS, castVote } from "./camara";
+import { AMENDMENT_ACTIONS, amendmentBlocked, grantAmendment } from "./emendas";
+import { GOVERNOR_ACTIONS } from "./governador";
+import { PORTFOLIO_ACTIONS } from "./pasta";
+import { WORK_ACTIONS } from "./obras";
 import { CABINET_ACTIONS } from "./secretariado";
 import { BETWEEN_ACTIONS, countConselho, leaveForCandidacy } from "./entre-eleicoes";
 import { BUDGET_ACTIONS } from "./orcamento";
@@ -69,7 +74,7 @@ import { endCareer } from "./story/life";
 import { partyLeader, spawnFigure } from "./story/world";
 import { eraRules, OFFICES, type OfficeCode } from "./ruleset";
 import type { Ctx } from "./state";
-import type { CandidacyRow, EntryCulture, ElectionRow, PersonRow, PersonStateRow, RaceRow } from "./types";
+import type { CandidacyRow, EntryCulture, ElectionRow, PersonRow, PersonStateRow, RaceRow, VoteChoice } from "./types";
 import { BALLOT_DIGITS, ballotChoices, ballotNumber, coalitionAccepts, coalitionChoices, coalitionOf, MAX_COALITION, runningMateChoices, WITH_VICE } from "./ticket";
 import { askPatron, patronBlocked } from "./padrinho";
 import { answerSupportRequest, declareSupport, endorseBlocked, indicateSuccessor, requestOptions, successorBlocked } from "./apoio";
@@ -79,7 +84,7 @@ import { scenarioBlocked, scenarioPoll } from "./cenarios";
 import { addBase } from "./votacao";
 import { campaignWithRelative, jointCampaignBlocked, relativeCampaigns } from "./parentes";
 
-export type ActionCategory = "BASE" | "PARTIDO" | "MEU_PARTIDO" | "CAMPANHA" | "MANDATO" | "INVESTIGACAO" | "ESQUEMA" | "FINANCAS" | "VIDA" | "BENS" | "COMANDO" | "CRISE";
+export type ActionCategory = "BASE" | "PARTIDO" | "MEU_PARTIDO" | "CAMPANHA" | "MANDATO" | "INVESTIGACAO" | "ESQUEMA" | "FINANCAS" | "VIDA" | "BENS" | "COMANDO" | "CRISE" | "PASTA";
 
 export interface ActionParam {
   name: string;
@@ -145,6 +150,15 @@ export interface ActionParam {
     | "party_city"
     | "party_office"
     | "party_bill"
+    | "house_bill"
+    | "house_bench"
+    | "amendment_target"
+    | "amendment_ask"
+    | "work_size"
+    | "work_place"
+    | "state_city"
+    | "invest_size"
+    | "portfolio_program"
     | "slate_name";
   options?: Array<{ value: string; label: string }>;
   /** valores de referência (R$ de 2026) para type "amount"; a tela corrige pela época */
@@ -192,10 +206,6 @@ const fmtMoney = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
 /** Quantias para resgatar o dinheiro não declarado (R$ de 2026) e quanto dele chega à conta. */
 export const LAUNDER_AMOUNTS = [50_000, 200_000, 1_000_000];
 export const LAUNDER_NET = 0.7;
-
-/** Emendas por ano de cada mandato parlamentar (sugestão do jogador Rian Andrade). */
-const EMENDA_COTA: Partial<Record<OfficeCode, number>> = { DEP_FEDERAL: 8, SENADOR: 8, DEP_ESTADUAL: 6, VEREADOR: 4 };
-const emendaKey = (date: string) => `emendas_${date.slice(0, 4)}`;
 
 /** Valor de referência (R$ de 2026) corrigido para o nível de preços do dia. */
 export function scaledAmount(ctx: Ctx, base: number): number {
@@ -1288,17 +1298,18 @@ export const ACTIONS: ActionDef[] = [
       if (!bill || bill.status !== "TRAMITANDO") return { ok: false, message: "Projeto fora de pauta." };
       if (bill.chamber !== chamberOf(p)) return { ok: false, message: "Essa votação não é na sua Casa." };
       if (bill.votes.impeachment?.target === p.id) return { ok: false, message: "Você não vota no seu próprio processo." };
-      bill.player_votes[p.id] = params.vote as "SIM" | "NAO" | "ABSTENCAO";
-      ctx.save("bills", bill);
-      if (isImpeachment(bill)) return { ok: true, message: `Voto registrado: ${params.vote === "NAO" ? "não" : params.vote === "SIM" ? "sim" : "abstenção"}. A votação do impeachment é em ${formatDatePt(bill.vote_on)}.` };
-      // o eleitorado do seu estado acompanha: voto alinhado à maioria rende, voto contra custa
-      const segs = [...ctx.t.voter_segments.values()].filter((sg) => sg.uf === p.uf);
-      const lean = segs.reduce((acc, sg) => acc + (sg.ideology[bill.axis as Axis] ?? 0) * sg.weight, 0) * bill.direction;
-      if (params.vote !== "ABSTENCAO" && Math.abs(lean) > 3) {
-        const withVoters = (params.vote === "SIM") === lean > 0;
-        bumpApproval(p, st, ctx.date, withVoters ? 0.8 : -1, `${withVoters ? "Voto alinhado ao eleitorado" : "Voto contra o que o eleitorado pensa"}: ${bill.title}`);
+      const vote = params.vote as VoteChoice;
+      if (vote !== "SIM" && vote !== "NAO" && vote !== "ABSTENCAO") return { ok: false, message: "Escolha sim, não ou abstenção." };
+      const said = vote === "NAO" ? "não" : vote === "SIM" ? "sim" : "abstenção";
+      if (bill.player_votes[p.id] === vote) return { ok: false, message: `Seu voto já é ${said}. A votação é em ${formatDatePt(bill.vote_on)}.` };
+      if (isImpeachment(bill)) {
+        bill.player_votes[p.id] = vote;
+        ctx.save("bills", bill);
+        return { ok: true, message: `Voto registrado: ${said}. A votação do impeachment é em ${formatDatePt(bill.vote_on)}.` };
       }
-      return { ok: true, message: `Voto registrado: ${params.vote}. A votação ocorre em ${formatDatePt(bill.vote_on)}.` };
+      // o eleitorado do seu estado acompanha (voto alinhado rende, voto contra custa), e quem assina o projeto também
+      const reaction = castVote(ctx, p, st, bill, vote);
+      return { ok: true, message: `Voto registrado: ${said}. A votação é em ${formatDatePt(bill.vote_on)}.${reaction}` };
     },
   },
   {
@@ -1370,34 +1381,14 @@ export const ACTIONS: ActionDef[] = [
     category: "MANDATO",
     energy: 10,
     params: [{ name: "city", label: "Cidade", type: "city" }],
-    available: (ctx, p, st) => {
-      const quota = p.office_code ? EMENDA_COTA[p.office_code] : undefined;
-      if (!quota) return "Disponível para parlamentares.";
-      if (st.political_capital < 5) return "Capital político insuficiente.";
-      const used = Number(st.story?.flags?.[emendaKey(ctx.date)] ?? 0);
-      if (used >= quota) return `Você já destinou as ${quota} emendas de ${ctx.date.slice(0, 4)}. Novas emendas em janeiro.`;
-      return null;
-    },
+    available: (ctx, p, st) => amendmentBlocked(ctx, p, st),
     run: ({ ctx, p, st, params, dr }) => {
-      const quota = EMENDA_COTA[p.office_code!]!;
       const city = canonicalGeo(params.city ?? "");
       // vereador: só a própria cidade; deputados e senadores: cidades do estado
       const ok = p.office_code === "VEREADOR" ? city === p.office_geo : isMunicipality(city) && ufOfMunicipality(city) === (p.office_geo && p.office_geo.length === 2 ? p.office_geo : p.uf);
       if (!ok) return { ok: false, message: p.office_code === "VEREADOR" ? "A emenda de vereador vai para a própria cidade." : "Escolha uma cidade do seu estado." };
-      const story = storyOf(st, p, ctx.date);
-      const used = Number(story.flags[emendaKey(ctx.date)] ?? 0) + 1;
-      story.flags[emendaKey(ctx.date)] = used;
-      const f = dr(`emenda:${city}`);
-      st.political_capital = clamp(st.political_capital - 5);
-      addReach(st, p.uf, 0.02 * f);
-      p.reputation = clamp(p.reputation + 1.5 * f);
-      const name = cityName(ctx.s, city) ?? "a cidade";
-      addBase(st, city, f);
-      bumpApproval(p, st, ctx.date, 1.5 * f, `Emenda destinada a ${name}`);
-      // em troca, a prefeitura (quem a ocupa no mundo) passa a ver você com bons olhos
-      const mayor = [...ctx.t.mandates.values()].find((m) => m.status === "ATIVO" && m.office_code === "PREFEITO" && m.geo === city);
-      if (mayor && mayor.person_id !== p.id) bumpRelationship(ctx, p.id, mayor.person_id, 6 * f);
-      return { ok: true, message: `Emenda destinada a ${name} (${used} de ${quota} em ${ctx.date.slice(0, 4)}). A prefeitura agradece e seu nome cresce na região.` };
+      const r = grantAmendment(ctx, p, st, city, dr(`emenda:${city}`));
+      return { ok: true, message: `Emenda de ${fmtMoney(r.value)} destinada a ${r.name} (${r.used} de ${r.quota} em ${ctx.date.slice(0, 4)}). A prefeitura agradece e seu nome cresce na região.` };
     },
   },
   {
@@ -2324,6 +2315,11 @@ export const ACTIONS: ActionDef[] = [
     },
   },
   ...PLENARIO_ACTIONS,
+  ...CAMARA_ACTIONS,
+  ...AMENDMENT_ACTIONS,
+  ...WORK_ACTIONS,
+  ...GOVERNOR_ACTIONS,
+  ...PORTFOLIO_ACTIONS,
   ...CABINET_ACTIONS,
   ...BETWEEN_ACTIONS,
   ...BUDGET_ACTIONS,
@@ -2537,7 +2533,11 @@ export function performAction(ctx: Ctx, personId: string, actionId: string, para
   if (reason) return { ok: false, message: reason };
   if (st.energy < def.energy) return { ok: false, message: `Energia insuficiente: esta ação exige ${def.energy}.` };
   for (const param of def.params ?? []) {
-    if (!param.optional && !params[param.name]) return { ok: false, message: `Informe: ${param.label}.` };
+    const sent = params[param.name];
+    if (!param.optional && !sent) return { ok: false, message: `Informe: ${param.label}.` };
+    // o valor vem do navegador: em lista fechada, só vale o que ela oferece (e nunca um nome interno do JavaScript)
+    const closed = (param.type === "choice" || param.type === "axis") && !!param.options?.length;
+    if (sent && param.type !== "text" && (sent in {} || (closed && !param.options!.some((o) => o.value === sent)))) return { ok: false, message: `Escolha uma das opções: ${param.label}.` };
   }
   const usedKeys: string[] = [];
   const rng = ctx.rng(`action:${actionId}`, `${personId}:${st.action_seq}`);

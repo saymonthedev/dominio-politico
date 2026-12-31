@@ -187,6 +187,10 @@ export interface StoryState {
   interno?: import("../apoio-interno").InternalSupport | null;
   /** pesquisas de cenário encomendadas, da mais nova à mais antiga (cenarios.ts) */
   cenarios?: import("../cenarios").ScenarioPoll[];
+  /** pedidos de emenda feitos a deputados e senadores por quem governa a cidade (emendas.ts) */
+  emendas_pedidas?: import("../emendas").AmendmentAsk[];
+  /** relação de quem governa o estado com cada prefeitura (governador.ts) */
+  municipios?: Record<string, import("../governador").CityTie>;
   /** base política por cidade: emendas, obras e presença (votacao.ts) */
   redutos?: Record<string, number>;
   /** gestão de escândalos (crise.ts): o que mexeu na exposição, as versões dadas em entrevista e a pausa */
@@ -290,6 +294,12 @@ export interface Proposal {
   amended?: boolean;
   /** dividida com colegas (mais votos, menos crédito) */
   shared?: boolean;
+  /** obra que o próprio governo propôs (obras.ts): não ocupa a fila dos pedidos */
+  own?: boolean;
+  /** tamanho da obra: multiplica o prazo */
+  scale?: number;
+  /** onde fica: código da cidade, sigla do estado ou BR */
+  geo?: string;
   log: Array<{ on: ISODate; text: string }>;
 }
 

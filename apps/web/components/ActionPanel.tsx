@@ -37,6 +37,11 @@ const ACTION_ICON: Record<string, string> = {
   reuniao_executiva: "users", campanha_filiacao: "flag", formacao_militancia: "book", nomear_dirigente: "plus", afastar_dirigente: "x",
   processo_expulsao: "gavel", orientar_bancada: "ballot", indicar_nome_partido: "star", negociar_alianca: "users",
   reunir_grupo_partido: "users", conversar_filiado: "chat", visitar_liderancas: "pin", pedir_nomeacao_estado: "plus", retirar_nome_chapa: "x",
+  // pauta da Casa, emendas, obras e o governador nas cidades
+  articular_votos: "users", comandar_pauta: "calendar", solicitar_emenda: "coins", responder_pedido_emenda: "mail", propor_obra: "home",
+  visita_oficial: "pin", reuniao_prefeitos: "users", anunciar_investimento: "coins",
+  // a pasta no governo
+  programa_pasta: "flag", projeto_pasta: "file", agenda_pasta: "briefcase", verba_pasta: "coins",
 };
 
 const CAT: Record<string, { icon: string; label: string; cls: string }> = {
@@ -52,10 +57,11 @@ const CAT: Record<string, { icon: string; label: string; cls: string }> = {
   BENS: { icon: "home", label: "Bens", cls: "" },
   COMANDO: { icon: "flag", label: "Comando", cls: "camp" },
   CRISE: { icon: "alert", label: "Escândalo", cls: "" },
+  PASTA: { icon: "briefcase", label: "Pasta", cls: "" },
 };
 const brl = (v: number) => `R$ ${v.toLocaleString("pt-BR")}`;
 /** Ações de saída, sem volta: vão para o fim da lista, com botão discreto. */
-const EXIT = new Set(["aposentar", "desfiliar", "desistir_fundacao"]);
+const EXIT = new Set(["aposentar", "desfiliar", "desistir_fundacao", "deixar_secretaria"]);
 
 function ConfirmDialog({ title, text, onCancel, onConfirm, pending }: { title: string; text: string; onCancel: () => void; onConfirm: () => void; pending: boolean }) {
   const box = useRef<HTMLDivElement>(null);

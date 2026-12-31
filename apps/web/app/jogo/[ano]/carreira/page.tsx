@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, activeInjury, approvalLabel, AXES, AXIS_INFO, careerScore, daysLeft, ENTRY_CULTURE_LABEL, fatigueLabel, geoName, canonicalGeo, OFFICES, partyPostOf, profession, type AffiliationRequestRow, type WorldEventRow, genderOf, genderizeLog, officeTitle, stageTitle } from "@dp/engine";
+import { ACHIEVEMENTS, activeInjury, approvalLabel, AXES, AXIS_INFO, careerScore, Ctx, daysLeft, ENTRY_CULTURE_LABEL, fatigueLabel, geoName, canonicalGeo, OFFICES, partyPostOf, portfolioView, profession, type AffiliationRequestRow, type WorldEventRow, genderOf, genderizeLog, officeTitle, stageTitle } from "@dp/engine";
 import { PartyMark } from "@/components/PartyMark";
 import { ActionPanel } from "@/components/ActionPanel";
 import { CareerTabs } from "@/components/game/CareerTabs";
@@ -66,6 +66,8 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   const actions = actionsFor(state, me.person.id, ["BASE", "PARTIDO"]).filter((a) => !["acompanhar_cidade", "pesquisa_cenario"].includes(a.id) && (a.id !== "palanque" || !a.reason));
   const lifeActions = actionsFor(state, me.person.id, ["VIDA"]);
   const commandActions = actionsFor(state, me.person.id, ["COMANDO"]);
+  // secretaria ou ministério que o jogador comanda: aqui só o resumo; o trabalho fica na tela Mandato
+  const pasta = portfolioView(new Ctx(state, "view"), state.t.persons.get(me.person.id) ?? me.person, me.state);
   const post = partyPostOf(state, state.t.persons.get(me.person.id) ?? me.person, me.state);
   const fatigue = Math.round(me.state.story?.fatigue ?? 25);
   const injury = activeInjury(me.state.story, state.world.game_date);
@@ -112,6 +114,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
               <Pill tone="gold">{stageTitle(me.person.stage, genderOf(me.person))}</Pill>
               {me.party ? <PartyChip party={me.party} href={`/jogo/${year}/partidos/${me.party.id}`} /> : <Pill>Sem partido</Pill>}
               {post && <Pill tone="sim">{post.label}</Pill>}
+              {pasta && <Pill tone="ok">{pasta.post}</Pill>}
             </div>
             <div className="profile__edit">
               <AvatarEditor year={year} code={myAvatar} gender={me.person.gender ?? null} />
@@ -127,6 +130,12 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
           <CareerTrack stage={me.person.stage} />
         </div>
       </Panel>
+
+      {pasta && (
+        <Panel className="mb" title="Sua pasta no governo" icon="briefcase" href={`/jogo/${year}/governo#pasta`} hrefLabel="Abrir a pasta">
+          <MeterRow label={`${pasta.post}: desempenho ${pasta.label}`} value={pasta.perf} tone={pasta.perf >= 55 ? "ok" : pasta.perf < 30 ? "bad" : "gold"} hint={pasta.programs.length ? `Em andamento: ${pasta.programs.map((x) => x.title).join(", ")}.` : "Nenhum programa em andamento: lance um na tela Mandato."} />
+        </Panel>
+      )}
 
       <CareerTabs>
       <div className="ggrid ggrid--main">

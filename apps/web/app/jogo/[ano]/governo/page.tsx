@@ -1,4 +1,5 @@
-import { approvalLabel, OFFICES, geoName, PROPOSAL_RESULT_LABEL, PROPOSAL_STAGE_LABEL, stageProgress, type BillRow, type MandateRow, type PolicyRow, type Proposal, genderOf, officeTitle, cabinetView, budgetView, chamberName, chamberOf, Ctx, isImpeachment, presidentialLine, viceOf } from "@dp/engine";
+import { approvalLabel, OFFICES, geoName, PROPOSAL_RESULT_LABEL, PROPOSAL_STAGE_LABEL, stageProgress, type BillRow, type MandateRow, type PolicyRow, type Proposal, genderOf, officeTitle, cabinetView, budgetView, chamberName, chamberOf, Ctx, isImpeachment, presidentialLine, viceOf, askedBy, asksFor, EMENDA_COTA, emendaKey, enterPersonalDay, executiveMandate, governorCities, governorCityView, houseBillView, investOptions, portfolioView, presidedChamber, stateCityOptions } from "@dp/engine";
+import { AmendmentsPanel, HouseBill, PortfolioPanel, StateCitiesPanel, VoteButtons } from "@/components/game/GovernoPanels";
 import { VotePanel } from "@/components/game/VotePanel";
 import { ShareButton } from "@/components/ShareButton";
 import { careerShare, sharePack } from "@/lib/share";
@@ -29,8 +30,9 @@ const POLICY: Record<string, { label: string; tone: "ok" | "bad" | "warn" | "neu
 
 const VOTE_LABEL = { SIM: "sim", NAO: "não", ABSTENCAO: "abstenção" } as const;
 
-export default async function Page({ params }: { params: Promise<{ ano: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ ano: string }>; searchParams: Promise<{ cidade?: string }> }) {
   const year = Number((await params).ano);
+  const pick = (await searchParams).cidade;
   const cities = await citiesFor(year);
   const me = await requireMe(year);
   const { sb } = await getSession();
@@ -61,9 +63,26 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   // secretariado ou ministérios de quem governa
   const meNow = state.t.persons.get(me.person.id) ?? me.person;
   const stNow = state.t.person_states.get(me.person.id) ?? me.state;
-  const cab = cabinetView(new Ctx(state, "view"), meNow, stNow);
+  // tudo abaixo vale no dia do jogador (nas rodadas, ele pode estar à frente do mundo)
+  const back = enterPersonalDay(state, me.person.id);
+  const view = new Ctx(state, "view");
+  const cab = cabinetView(view, meNow, stNow);
   // orçamento de investimento do ano (sugestão do jogador Rian Andrade)
-  const budget = budgetView(new Ctx(state, "view"), meNow, stNow);
+  const budget = budgetView(view, meNow, stNow);
+  // projetos da Casa do jogador com previsão de placar, pedidos de emenda, cidades do estado e a pasta no governo
+  const house = new Map(open.filter((b) => b.chamber === myChamber && !isImpeachment(b)).map((b) => [b.id, houseBillView(view, meNow, b)]));
+  const presides = !!presidedChamber(meNow, stNow, view.date);
+  const governs = executiveMandate(view, me.person.id);
+  const asks = asksFor(view, meNow);
+  const myAsks = governs?.office_code === "PREFEITO" ? (stNow.story?.emendas_pedidas ?? []) : null;
+  const quota = meNow.office_code && EMENDA_COTA[meNow.office_code] ? { used: Number(stNow.story?.flags[emendaKey(view.date)] ?? 0), total: EMENDA_COTA[meNow.office_code]! } : null;
+  const stateCities = governs?.office_code === "GOVERNADOR" ? governorCities(view, meNow, stNow) : [];
+  const cityOptions = governs?.office_code === "GOVERNADOR" ? stateCityOptions(view, meNow, stNow) : [];
+  const stateCity = cityOptions.length ? (governorCityView(view, meNow, stNow, pick ?? "") ?? governorCityView(view, meNow, stNow, stateCities[0]?.id ?? cityOptions[0].value)) : null;
+  const investSizes = stateCity ? investOptions(view, meNow, stNow) : [];
+  const portfolio = portfolioView(view, meNow, stNow);
+  back?.();
+  const portfolioActions = portfolio ? actionsFor(state, me.person.id, ["PASTA"]) : [];
   const base = parties.filter((p) => gov.base_party_ids.includes(p.id));
   const baseSeats = base.reduce((s, p) => s + (p.seats.camara ?? 0), 0);
   const bench = [...parties].filter((p) => (p.seats.camara ?? 0) > 0).sort((a, b) => (b.seats.camara ?? 0) - (a.seats.camara ?? 0));
@@ -88,7 +107,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
 
   return (
     <>
-      <GameHeader kicker="O país" icon="landmark" title="Governo e Congresso" lede="Quem governa, a força da base na Câmara e o que está em votação. Com mandato, é aqui que você vota, propõe e fiscaliza.">
+      <GameHeader kicker="O país" icon="landmark" title="Governo e Congresso" lede={portfolio ? "A sua pasta no governo, quem comanda o país e o que está em votação." : "Quem governa, a força da base na Câmara e o que está em votação. Com mandato, é aqui que você vota, propõe e fiscaliza."}>
         {sp && <ShareButton share={{ link: sp.link, text: sp.text, story: sp.story }} label="Compartilhar meu mandato" tone="gold" />}
       </GameHeader>
 
@@ -115,6 +134,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
               </div>
             </Panel>
           )}
+          {portfolio && <PortfolioPanel year={year} view={portfolio} actions={portfolioActions} />}
           {active ? (
             <Panel tone="dark">
               <div className="ehero">
@@ -150,7 +170,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
                 </div>
               </div>
             </Panel>
-          ) : (
+          ) : portfolio ? null : (
             <Panel>
               <Empty icon="landmark" title="Você ainda não tem mandato">
                 Ações de governo e de plenário liberam depois da posse. Até lá, acompanhe a pauta e a correlação de forças.
@@ -244,9 +264,18 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
               {budget.areas.map((a) => (
                 <MeterRow key={a.id} label={a.label} value={budget.total ? Math.min(100, (a.amount / budget.total) * 100) : 0} display={budget.fmt(a.amount)} />
               ))}
+              {budget.extra > 0 && (
+                <p className="small" style={{ margin: "10px 0 0" }}>
+                  O total já soma <b>{budget.fmt(budget.extra)}</b> de emendas e repasses recebidos neste ano.
+                </p>
+              )}
               {budget.rejectedYear && <p className="small" style={{ margin: "10px 0 0" }}>As contas de {budget.rejectedYear} foram rejeitadas pelo Tribunal de Contas: a oposição pode usar isso num pedido de impeachment.</p>}
             </Panel>
           )}
+
+          {stateCity && <StateCitiesPanel year={year} list={stateCities} city={stateCity} options={cityOptions} sizes={investSizes} />}
+
+          <AmendmentsPanel year={year} mine={myAsks} forMe={asks} quota={quota} />
 
           {me.person.office_code && (
             <Panel title="Gabinete: propostas" icon="inbox" aside={<span className="muted small">{activeProps.length} em andamento</span>}>
@@ -261,7 +290,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
                         </Pill>
                       </div>
                       <small>
-                        {x.kind === "INDICACAO" ? "Indicação" : x.kind === "OBRA" ? "Obra / programa" : "Projeto de lei"} · pedido de {x.from.toLowerCase()}
+                        {x.kind === "INDICACAO" ? "Indicação" : x.kind === "OBRA" ? "Obra / programa" : "Projeto de lei"} · {x.own ? "ideia sua" : `pedido ${askedBy(x, "de")}`}
                         {x.shared ? " · em coautoria" : ""}
                         {x.amended ? " · com emendas" : ""}
                       </small>
@@ -279,7 +308,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
                 </ul>
               ) : (
                 <Empty icon="inbox" title="Nenhuma proposta ainda">
-                  Com o passar do tempo, moradores, entidades e colegas trazem pedidos ao gabinete. Você também pode apresentar um projeto nas ações abaixo.
+                  Com o passar do tempo, moradores, entidades e colegas trazem pedidos ao gabinete. Você também pode apresentar um projeto{governs ? " ou propor uma obra do seu jeito" : ""} nas ações abaixo.
                 </Empty>
               )}
             </Panel>
@@ -291,12 +320,15 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
             </Panel>
           )}
 
+          <div id="pauta" className="anchor">
           <Panel title="Em votação" icon="ballot" aside={<span className="muted small">{myChamber && myChamber !== "CAMARA" && myChamber !== "SENADO" ? `Congresso e ${chamberName(myChamber, { cities })}` : "Câmara e Senado"}</span>}>
             {open.length ? (
               <div className="bills">
                 {open.map((b) => {
                   const myVote = b.player_votes[me.person.id];
                   const author = b.author_party_id ? pm[b.author_party_id] : undefined;
+                  const mine = house.get(b.id);
+                  if (mine) return <HouseBill key={b.id} year={year} bill={b} view={mine} myVote={myVote} canVote={votesHere(b)} presides={presides} parties={pm} house={chamberName(b.chamber, { cities })} />;
                   return (
                     <article key={b.id} className="bill">
                       <div className="bill__head">
@@ -316,13 +348,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
                           )}
                           {myVote && <Pill tone="gold">seu voto: {VOTE_LABEL[myVote]}</Pill>}
                         </span>
-                        {votesHere(b) && (
-                          <span className="pend__actions">
-                            <QuickAction year={year} action="votar_projeto" params={{ bill: b.id, vote: "SIM" }} label="Sim" tone={myVote === "SIM" ? "gold" : "ghost"} />
-                            <QuickAction year={year} action="votar_projeto" params={{ bill: b.id, vote: "NAO" }} label="Não" tone={myVote === "NAO" ? "gold" : "ghost"} />
-                            <QuickAction year={year} action="votar_projeto" params={{ bill: b.id, vote: "ABSTENCAO" }} label="Abster" tone={myVote === "ABSTENCAO" ? "gold" : "ghost"} />
-                          </span>
-                        )}
+                        {votesHere(b) && <VoteButtons year={year} bill={b.id} myVote={myVote} />}
                       </div>
                       {(b.votes?.panels ?? []).length > 0 && (
                         <details className="vpanels">
@@ -342,6 +368,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
               </Empty>
             )}
           </Panel>
+          </div>
 
           {done.length > 0 && (
             <Panel title="Votações recentes" icon="clock">

@@ -1,4 +1,5 @@
 import type { CityBase } from "./geo";
+import type { LocalEconomyFile } from "./economia-local";
 import type { CityHousing } from "./housing";
 import type { ISODate } from "./calendar";
 import { formatDatePt } from "./calendar";
@@ -53,6 +54,8 @@ export interface WorldState {
   cities?: Map<string, CityBase>;
   /** Bairros (ou distritos) de cada município, com população e renda (Censo 2022). Estático. */
   housing?: Map<string, CityHousing>;
+  /** Economia real de cada estado e cidade no ponto de partida (economia-local.ts). Estático. */
+  local?: LocalEconomyFile;
   /**
    * Jogadores "vivendo os dias" agora (avançando o tempo por conta própria).
    * Só eles recebem acontecimentos sorteados do contexto; para os demais, o

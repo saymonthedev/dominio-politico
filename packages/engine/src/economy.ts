@@ -1,8 +1,9 @@
-import { applyMonthlyInflation } from "./finance";
-import { addMonths, day, month, monthKey, type ISODate } from "./calendar";
+import { noteShock, pruneLocal } from "./economia-local";
+import { applyMonthlyInflation, priceLevel, worldPriceLevel } from "./finance";
+import { addMonths, day, diffDays, month, monthKey, type ISODate } from "./calendar";
 import { UF_BY_CODE } from "./geo";
 import type { Ctx } from "./state";
-import type { EconomyRow } from "./types";
+import type { EconomyRow, WorldRow } from "./types";
 
 /**
  * Modelagem de jogo — não previsão do IBGE, BCB ou Tesouro. Os dados oficiais
@@ -33,6 +34,23 @@ export const ECON_PARAMS = {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** PIB nominal (trilhões de R$ no trimestre) em cada ponto de partida, o mesmo dos snapshots. */
+const GDP_START: Record<string, number> = { 2002: 0.38, 2006: 0.6, 2010: 0.97, 2014: 1.45, 2018: 1.75, 2022: 2.5, 2026: 3.4257 };
+
+/**
+ * Quantas vezes o PIB nominal do país cresceu desde o ponto de partida do mundo. Nos mundos de 2002 e 2006
+ * o número ficou parado por arredondamento (0,38 + 0,3% = 0,38): aí vale a inflação do mundo com o
+ * crescimento médio de 1,8% ao ano, e a economia segue daí.
+ */
+export function gdpIndex(world: Pick<WorldRow, "game_date" | "start_game_date" | "stats">, e: Pick<EconomyRow, "gdp_level">): number {
+  const start = GDP_START[world.start_game_date.slice(0, 4)];
+  if (!start) return 1;
+  const years = Math.max(0, diffDays(world.game_date, world.start_game_date)) / 365.25;
+  const price = worldPriceLevel(world) / priceLevel(world.start_game_date);
+  const index = e.gdp_level / start;
+  return index < price * Math.pow(1.003, years) ? price * Math.pow(1.018, years) : index;
+}
 
 /** Datas aproximadas das 8 reuniões anuais do Copom. */
 const COPOM_DAYS: Array<[number, number]> = [[1, 28], [3, 18], [5, 6], [6, 17], [7, 29], [9, 16], [11, 4], [12, 9]];
@@ -94,7 +112,8 @@ export function stepEconomy(prev: EconomyRow, inputs: { fiscalStance: number; sh
     world_id: worldId,
     month: nextMonth,
     gdp_growth: r2(growth),
-    gdp_level: r2(prev.gdp_level * (1 + (growth + inflation) / 1200)),
+    // cinco casas: com duas, o PIB dos mundos antigos (0,38) nunca saía do lugar
+    gdp_level: Math.round(prev.gdp_level * (1 + (growth + inflation) / 1200) * 100_000) / 100_000,
     inflation_12m: r2(inflation),
     inflation_month: r2(inflation / 12 + inputs.shocks.supply * 0.1),
     unemployment: r2(unemployment),
@@ -146,8 +165,10 @@ export const ECON_SHOCKS: EconShock[] = [
 
 /** Atualização mensal: choques, passo econômico, aprovação do governo, notícias. */
 export function monthlyEconomy(ctx: Ctx): void {
-  const prev = ctx.s.economy;
+  const start = GDP_START[ctx.world.start_game_date.slice(0, 4)];
+  const prev = start ? { ...ctx.s.economy, gdp_level: start * gdpIndex(ctx.world, ctx.s.economy) } : ctx.s.economy;
   const rng = ctx.rng("economy", monthKey(ctx.date));
+  pruneLocal(ctx);
   const shocks = { supply: rng.normal(0, 0.08), external: rng.normal(0, 0.25), productivity: rng.normal(0, 0.03), confidence: rng.normal(0, 1.5) };
   for (const shock of ECON_SHOCKS) {
     if (!rng.chance(shock.prob)) continue;
@@ -155,6 +176,7 @@ export function monthlyEconomy(ctx: Ctx): void {
     shocks.external += shock.external ?? 0;
     shocks.productivity += shock.productivity ?? 0;
     shocks.confidence += shock.confidence ?? 0;
+    noteShock(ctx, shock.key);
     const ev = ctx.emit("ECON_SHOCK", { payload: { key: shock.key } });
     ctx.publish("ECON_SHOCK", { facts: { title: shock.title, body: shock.body }, eventId: ev.id });
     if (shock.regions) {

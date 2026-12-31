@@ -6,7 +6,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { loadBairros, loadCities, loadSnapshot } from "@dp/data";
+import { loadBairros, loadCities, loadEconomia, loadSnapshot } from "@dp/data";
 import { liveVitals, type LiveVitals } from "./vitals";
 import {
   careerSummary,
@@ -38,6 +38,7 @@ import {
   DEFAULT_RULESET,
   housingFromFile,
   type CityHousing,
+  type LocalEconomyFile,
   emptyTables,
   FICTIONAL_FLAG,
   fictionalizeCities,
@@ -176,6 +177,13 @@ let housingCache: Promise<Map<string, CityHousing>> | null = null;
 export function housingData(): Promise<Map<string, CityHousing>> {
   housingCache ??= loadBairros().then(housingFromFile);
   return housingCache;
+}
+
+/** Economia real de cada estado e cidade (IBGE, Tesouro): estática, carregada uma vez por instância. */
+let economiaCache: Promise<LocalEconomyFile> | null = null;
+export function economiaData(): Promise<LocalEconomyFile> {
+  economiaCache ??= loadEconomia();
+  return economiaCache;
 }
 
 /** Municípios reais do ponto de partida (estáticos; carregados uma vez por instância). */
@@ -471,7 +479,7 @@ async function stateFrom(worldId: string, data: LoadedJson): Promise<WorldState>
     if (!fictionCities.has(worldId)) fictionCities.set(worldId, fictionalizeCities(cities, { world: data.world, t }));
     cities = fictionCities.get(worldId)!;
   }
-  return hydrateState({ world: data.world, economy: data.economy, ruleset: DEFAULT_RULESET, t, cities, housing: await housingData() });
+  return hydrateState({ world: data.world, economy: data.economy, ruleset: DEFAULT_RULESET, t, cities, housing: await housingData(), local: await economiaData() });
 }
 
 /** Municípios já convertidos para os nomes de cada mundo fictício. */

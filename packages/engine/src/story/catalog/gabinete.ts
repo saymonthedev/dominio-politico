@@ -2,6 +2,8 @@ import { addDays, diffDays } from "../../calendar";
 import {
   activeProposals,
   advanceProposal,
+  askedBy,
+  busyProposals,
   finishProposal,
   newProposal,
   placeFor,
@@ -10,6 +12,7 @@ import {
   scopeOf,
   templatesFor,
 } from "../../gabinete";
+import { deliverWork } from "../../obras";
 import { OFFICES } from "../../ruleset";
 import { SEGMENT_BY_KEY } from "../../segments";
 import type { StoryCtx } from "../context";
@@ -24,6 +27,11 @@ import { presidesHouse } from "./mesa";
  */
 
 const prop = (c: StoryCtx, b: Binding): Proposal | undefined => proposalById(c.st, b.pid);
+/** Sem o cargo (cassação, renúncia, fim do mandato), a proposta foi arquivada: a decisão pendente perde o sentido. */
+const emAndamento = (c: StoryCtx, b: Binding): boolean => {
+  const p = prop(c, b);
+  return !!c.p.office_code && !!p && p.stage !== "FIM";
+};
 const segLabel = (k: string) => SEGMENT_BY_KEY[k]?.label.toLowerCase() ?? "eleitores";
 const LEGIS = new Set(["VEREADOR", "DEP_ESTADUAL", "DEP_FEDERAL", "SENADOR"]);
 
@@ -69,7 +77,7 @@ const gab_chegou: EventDef = {
   expires: 7,
   when: (c) => {
     const office = c.p.office_code;
-    if (!office || activeProposals(c.st).length >= 4) return null;
+    if (!office || busyProposals(c.st) >= 4) return null;
     const list = templatesFor(c.st, office, c.date);
     if (!list.length) return null;
     const t = c.rng.pick(list);
@@ -160,7 +168,8 @@ const gab_estudo_pronto: EventDef = {
   tags: ["MANDATO"],
   chained: true,
   expires: 6,
-  when: (c, d) => (d && c.p.office_code && PROPOSAL_BY_ID[String(d.tpl)]?.offices.includes(c.p.office_code) && activeProposals(c.st).length < 5 ? d : null),
+  valid: (c) => !!c.p.office_code,
+  when: (c, d) => (d && c.p.office_code && PROPOSAL_BY_ID[String(d.tpl)]?.offices.includes(c.p.office_code) && busyProposals(c.st) < 5 ? d : null),
   render: (c, b) => {
     const t = PROPOSAL_BY_ID[String(b.tpl)];
     const place = String(b.place);
@@ -208,6 +217,7 @@ const gab_resposta: EventDef = {
   tags: ["MANDATO"],
   chained: true,
   expires: 6,
+  valid: emAndamento,
   when: (c, d) => {
     const p = d ? prop(c, d) : undefined;
     if (!p || p.stage !== "ENVIADA" || !c.p.office_code) return null;
@@ -273,6 +283,7 @@ const gab_comissao: EventDef = {
   tags: ["MANDATO", "BASTIDORES"],
   chained: true,
   expires: 6,
+  valid: emAndamento,
   when: (c, d) => {
     const p = d ? prop(c, d) : undefined;
     return p && p.stage === "PROTOCOLADA" && c.p.office_code && LEGIS.has(c.p.office_code) ? { pid: p.id } : null;
@@ -321,6 +332,7 @@ const gab_plenario: EventDef = {
   tags: ["MANDATO"],
   chained: true,
   expires: 5,
+  valid: emAndamento,
   when: (c, d) => {
     const p = d ? prop(c, d) : undefined;
     return p && p.stage === "COMISSAO" && c.p.office_code && LEGIS.has(c.p.office_code) ? { pid: p.id } : null;
@@ -377,6 +389,7 @@ const gab_sancao: EventDef = {
   tags: ["MANDATO"],
   chained: true,
   expires: 6,
+  valid: emAndamento,
   when: (c, d) => {
     const p = d ? prop(c, d) : undefined;
     if (!p || p.stage !== "SANCAO" || !c.p.office_code) return null;
@@ -411,7 +424,7 @@ const gab_sancao: EventDef = {
       fx.reputation(p.impact / 2);
       if (p.from_id) fx.rel(p.from_id, 12);
       fx.bump("leis");
-      fx.news(`Lei de autoria de ${c.p.name} é sancionada`, `${p.title}: a proposta, que começou com um pedido de ${p.from.toLowerCase()}, agora é lei.`);
+      fx.news(`Lei de autoria de ${c.p.name} é sancionada`, `${p.title}: a proposta, que começou com um pedido ${askedBy(p, "de")}, agora é lei.`);
       fx.schedule("gab_lei_pegou", [60, 120], { pid: p.id });
     };
     if (ok) {
@@ -458,7 +471,7 @@ const gab_lei_pegou: EventDef = {
     const p = prop(c, b)!;
     return {
       title: `${p.result === "LEI" ? "A lei pegou?" : "A obra está funcionando?"} ${p.title}`,
-      text: p.result === "LEI" ? `Faz alguns meses que a lei está em vigor. ${p.from} conta que, na prática, metade do que foi aprovado ainda não saiu do papel.` : `Meses depois da entrega, ${p.from.toLowerCase()} manda fotos: está funcionando, mas falta manutenção.`,
+      text: p.result === "LEI" ? `Faz alguns meses que a lei está em vigor. ${p.from} conta que, na prática, metade do que foi aprovado ainda não saiu do papel.` : `Meses depois da entrega, ${p.own ? "quem usa a obra" : p.from.replace(/^./, (x) => x.toLowerCase())} manda fotos: está funcionando, mas falta manutenção.`,
       choices: [
         { id: "fiscalizar", label: "Ir conferir e cobrar quem é responsável", hint: "Trabalho de formiga; aprovação", tone: "safe" as const, cost: { energy: 10 } },
         { id: "divulgar", label: "Fazer uma campanha para o povo conhecer seus direitos", hint: "Custa dinheiro; aparece", tone: "bold" as const, cost: { money: c.money(1500) } },
@@ -494,6 +507,7 @@ const gab_licitacao: EventDef = {
   tags: ["MANDATO", "BASTIDORES"],
   chained: true,
   expires: 6,
+  valid: emAndamento,
   when: (c, d) => {
     const p = d ? prop(c, d) : undefined;
     return p && p.stage === "ESTUDO" && c.p.office_code && !LEGIS.has(c.p.office_code) ? { pid: p.id } : null;
@@ -516,15 +530,15 @@ const gab_licitacao: EventDef = {
       const amount = c.money(scopeOf(c.p.office_code!) === "MUNICIPAL" ? 120_000 : 600_000);
       fx.illicit("FRAUDE_LICITACAO", { amount, description: `Licitação direcionada: ${p.title}`, witnesses: 4, paperTrail: 0.55 });
       fx.dirty(Math.round(amount * 0.25));
-      advanceProposal(p, c.date, "OBRA", c.rng.int(50, 90), "Contrato assinado (com sobrepreço).");
-      fx.schedule("gab_obra", diffDays(p.next!, c.date) - c.rng.int(15, 30), { pid: p.id });
+      advanceProposal(p, c.date, "OBRA", Math.round(c.rng.int(50, 90) * (p.scale ?? 1)), "Contrato assinado (com sobrepreço).");
+      fx.schedule("gab_obra", Math.max(8, diffDays(p.next!, c.date) - c.rng.int(15, 30)), { pid: p.id });
       return "Contrato assinado em tempo recorde. Uma parte do valor vai voltar para você — e para o rastro.";
     }
     if (choice === "emergencial") {
       fx.scandal(3);
-      advanceProposal(p, c.date, "OBRA", c.rng.int(60, 100), "Contratação emergencial.");
+      advanceProposal(p, c.date, "OBRA", Math.round(c.rng.int(60, 100) * (p.scale ?? 1)), "Contratação emergencial.");
     } else {
-      advanceProposal(p, c.date, "OBRA", c.rng.int(80, 130), "Licitação concluída.");
+      advanceProposal(p, c.date, "OBRA", Math.round(c.rng.int(80, 130) * (p.scale ?? 1)), "Licitação concluída.");
       fx.reputation(0.5);
     }
     fx.schedule("gab_obra", Math.max(10, diffDays(p.next!, c.date) - c.rng.int(20, 40)), { pid: p.id });
@@ -546,6 +560,7 @@ const gab_obra: EventDef = {
   tags: ["MANDATO"],
   chained: true,
   expires: 6,
+  valid: emAndamento,
   when: (c, d) => {
     const p = d ? prop(c, d) : undefined;
     if (!p || p.stage !== "OBRA" || !c.p.office_code) return null;
@@ -594,6 +609,7 @@ const gab_inauguracao: EventDef = {
   chained: true,
   milestone: true,
   expires: 6,
+  valid: emAndamento,
   when: (c, d) => {
     const p = d ? prop(c, d) : undefined;
     return p && p.stage === "OBRA" && c.p.office_code ? { pid: p.id } : null;
@@ -605,10 +621,10 @@ const gab_inauguracao: EventDef = {
     const vedado = c.cand && days != null && days <= 90;
     return {
       title: `Pronto: ${p.title}`,
-      text: `A obra ficou pronta. ${p.from} pergunta como vai ser a entrega.${vedado ? " Atenção: você é candidato(a) e faltam menos de três meses para a eleição — a lei proíbe comparecer a inaugurações." : ""}`,
+      text: `A obra ficou pronta. ${p.own ? "A equipe do governo" : p.from} pergunta como vai ser a entrega.${vedado ? " Atenção: você é candidato(a) e faltam menos de três meses para a eleição — a lei proíbe comparecer a inaugurações." : ""}`,
       choices: [
         { id: "festa", label: "Grande inauguração com placa e discurso", hint: "Rende muito; custa dinheiro", tone: "bold" as const, cost: { money: c.money(4000) }, requires: () => (vedado ? "Vedado a candidatos nos 3 meses antes da eleição." : null) },
-        { id: "moradores", label: "Entregar junto com os moradores que pediram", hint: "Simples e simbólico", tone: "safe" as const, requires: () => (vedado ? "Vedado a candidatos nos 3 meses antes da eleição." : null) },
+        { id: "moradores", label: p.own ? "Entregar junto com quem vai usar" : "Entregar junto com os moradores que pediram", hint: "Simples e simbólico", tone: "safe" as const, requires: () => (vedado ? "Vedado a candidatos nos 3 meses antes da eleição." : null) },
         { id: "sem_ato", label: "Entregar sem cerimônia", tone: "neutral" as const },
       ],
     };
@@ -621,13 +637,14 @@ const gab_inauguracao: EventDef = {
     fx.reputation(p.impact / 2);
     if (p.from_id) fx.rel(p.from_id, 12);
     fx.bump("obras");
-    fx.news(`${OFFICES[c.p.office_code!].name} ${c.p.name} entrega: ${p.title.toLowerCase()}`, `A obra pedida por ${p.from.toLowerCase()} foi concluída.`);
+    deliverWork(c.ctx, c.p, c.st, p);
+    fx.news(`${OFFICES[c.p.office_code!].name} ${c.p.name} entrega: ${p.title.toLowerCase()}`, p.own ? "A obra, ideia do próprio governo, foi concluída." : `A obra pedida ${askedBy(p)} foi concluída.`);
     fx.schedule("gab_lei_pegou", [70, 140], { pid: p.id });
     if (choice === "festa") {
       fx.visibility(2);
       return "Fita cortada, placa descerrada, banda tocando. Seu nome ficou gravado no bronze.";
     }
-    return choice === "moradores" ? "Quem pediu a obra cortou a fita com você. A foto vale mais que qualquer propaganda." : "Obra entregue sem festa. Quem usa sabe quem fez.";
+    return choice === "moradores" ? `${p.own ? "Quem vai usar a obra" : "Quem pediu a obra"} cortou a fita com você. A foto vale mais que qualquer propaganda.` : "Obra entregue sem festa. Quem usa sabe quem fez.";
   },
   fallback: "sem_ato",
 };
