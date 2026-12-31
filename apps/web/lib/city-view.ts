@@ -1,4 +1,4 @@
-import { acronymMapper, canonicalGeo, cityNow, fictionalName, isFictional, partyResolver, profileFor, UFS, type CityNow, type WorldState } from "@dp/engine";
+import { acronymMapper, canonicalGeo, cityNow, fictionalName, isFictional, mayorMandates, partyResolver, profileFor, UFS, type CityNow, type WorldState } from "@dp/engine";
 import { MAP_OTHERS, MAP_PALETTE } from "./map-colors";
 import { photoOf } from "./photos";
 import { START_POINTS } from "./startpoints";
@@ -93,8 +93,9 @@ export function mapPayload(state: WorldState, year: number, myCity: string | nul
     return i;
   };
   const cities: MapCity[] = [];
+  const mayors = mayorMandates(state);
   for (const id of state.cities?.keys() ?? []) {
-    const c = cityNow(state, id, { resolve })!;
+    const c = cityNow(state, id, { resolve, mayors })!;
     const w = c.president[sp.winner] ?? 0;
     const r = c.president[sp.rival] ?? 0;
     cities.push([id, c.name, c.uf, partyIndex(c.mayor?.partyId ?? null), w + r > 0 ? Math.round((w / (w + r)) * 1000) : -1, c.electorate]);

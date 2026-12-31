@@ -1,16 +1,35 @@
-import { ACHIEVEMENTS, careerScore, OFFICES, genderOf, officeTitle, stageTitle } from "@dp/engine";
+import { ACHIEVEMENTS, approvalLabel, careerScore, genderize, geoName, OFFICES, genderOf, officeTitle, publicApproval, stageTitle, UF_BY_CODE, type OfficeCode } from "@dp/engine";
+import { MoreList } from "@/components/game/MoreList";
 import { Empty, GameHeader, Panel, Pill } from "@/components/game/Page";
+import { NavSelect } from "@/components/NavSelect";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { avatarOf } from "@/lib/avatar";
-import { STAGE_LABEL } from "@/components/ui";
 import { playerState, requireMe } from "@/lib/game";
 import { fmtMoney } from "@/lib/format";
+import { photoOf } from "@/lib/photos";
+import { citiesFor } from "@/lib/sim";
 
-/** Ranking dos jogadores do mundo: conquistas, cargo atual e reputação. */
-export default async function Page({ params }: { params: Promise<{ ano: string }> }) {
+/** Cargos da lista de aprovação, do mais alto ao mais local. */
+const OFFICE_ORDER: OfficeCode[] = ["PRESIDENTE", "GOVERNADOR", "SENADOR", "PREFEITO", "DEP_FEDERAL", "DEP_ESTADUAL", "VEREADOR"];
+/** Os cargos com muita gente abrem no estado de quem joga. */
+const CROWDED = new Set<OfficeCode>(["DEP_FEDERAL", "DEP_ESTADUAL", "VEREADOR"]);
+const OFFICE_PLURAL: Record<OfficeCode, string> = {
+  PRESIDENTE: "Presidência",
+  GOVERNADOR: "Governos estaduais",
+  SENADOR: "Senado",
+  PREFEITO: "Prefeituras",
+  DEP_FEDERAL: "Câmara dos Deputados",
+  DEP_ESTADUAL: "Assembleias Legislativas",
+  VEREADOR: "Câmaras Municipais",
+};
+const MAX_ROWS = 100;
+
+/** Ranking dos jogadores do mundo (conquistas, cargo atual e reputação) e a aprovação de cada político com mandato. */
+export default async function Page({ params, searchParams }: { params: Promise<{ ano: string }>; searchParams: Promise<{ cargo?: string; uf?: string }> }) {
   const year = Number((await params).ano);
+  const q = await searchParams;
   const me = await requireMe(year);
-  const state = await playerState(year);
+  const [state, cities] = await Promise.all([playerState(year), citiesFor(year)]);
   const rows = [...state.t.persons.values()]
     .filter((p) => p.kind === "PLAYER" && p.status === "ACTIVE")
     .map((p) => {
@@ -32,13 +51,27 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   }
   const mural = [...backers.values()].sort((a, b) => b.total - a.total).slice(0, 10);
 
+  // aprovação de cada político com mandato, por cargo e estado
+  const inOffice = [...state.t.persons.values()].filter((p) => p.office_code && p.status === "ACTIVE");
+  const offices = OFFICE_ORDER.filter((o) => inOffice.some((p) => p.office_code === o));
+  const office: OfficeCode | undefined = offices.find((o) => o === q.cargo) ?? offices.find((o) => o === "GOVERNADOR") ?? offices.find((o) => o === "PREFEITO") ?? offices[0];
+  const uf = !office || office === "PRESIDENTE" ? "" : q.uf === "todos" ? "" : q.uf && UF_BY_CODE[q.uf] ? q.uf : CROWDED.has(office) ? me.person.uf : "";
+  const rated = inOffice
+    .filter((p) => p.office_code === office && (!uf || p.uf === uf))
+    .map((p) => ({ p, v: publicApproval(state, p) ?? 0 }))
+    .sort((a, b) => b.v - a.v || a.p.name.localeCompare(b.p.name));
+  const mean = rated.length ? Math.round(rated.reduce((a, r) => a + r.v, 0) / rated.length) : 0;
+  const href = (o: OfficeCode, u: string) => `?cargo=${o}&uf=${u || "todos"}#aprovacao`;
+  const officeOptions = offices.map((o) => ({ value: o, label: OFFICE_PLURAL[o] }));
+  const ufOptions = [{ value: "", label: "Todo o país" }, ...Object.values(UF_BY_CODE).map((u) => ({ value: u.code, label: u.name }))];
+
   return (
     <>
       <GameHeader
         kicker="O país"
         icon="star"
         title="Ranking"
-        lede={`Os jogadores deste mundo, pelos pontos de carreira: conquistas, cargo atual e reputação. ${mine >= 0 ? `Você está em ${mine + 1}º de ${rows.length}.` : ""}`}
+        lede={`Os jogadores deste mundo, pelos pontos de carreira: conquistas, cargo atual e reputação. Mais abaixo, a aprovação de cada político. ${mine >= 0 ? `Você está em ${mine + 1}º de ${rows.length}.` : ""}`}
       />
       <Panel title="Jogadores" icon="users" aside={<span className="muted small">{ACHIEVEMENTS.length} conquistas possíveis</span>}>
         {rows.length ? (
@@ -62,6 +95,56 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
           <Empty icon="users" title="Nenhum jogador ainda" />
         )}
       </Panel>
+      <div id="aprovacao" className="vmap-anchor">
+        <Panel title="Aprovação de cada político" icon="chart" className="mt" aside={rated.length ? <span className="muted small">média: {mean}%</span> : undefined}>
+          {office ? (
+            <>
+              <div className="aprov__filters">
+                <NavSelect label="Cargo" value={office} options={officeOptions} hrefFor={Object.fromEntries(officeOptions.map((o) => [o.value, href(o.value as OfficeCode, CROWDED.has(o.value as OfficeCode) ? uf || me.person.uf : uf)]))} />
+                {office !== "PRESIDENTE" && <NavSelect label="Estado" value={uf} options={ufOptions} hrefFor={Object.fromEntries(ufOptions.map((o) => [o.value, href(office, o.value)]))} />}
+              </div>
+              {rated.length ? (
+                <MoreList count={Math.min(rated.length, MAX_ROWS)} label="nomes">
+                  <ul className="aprov">
+                    {rated.slice(0, MAX_ROWS).map(({ p, v }) => {
+                      const party = p.party_id ? state.t.parties.get(p.party_id) : undefined;
+                      return (
+                        <li key={p.id}>
+                          <a href={`/jogo/${year}/pessoa/${p.id}`} className={p.id === me.person.id ? "is-me" : undefined}>
+                            <PersonAvatar name={p.name} color={party?.color} photo={photoOf(p)} avatar={avatarOf(state, p)} size={38} />
+                            <span className="aprov__who">
+                              <b>{p.name}</b>
+                              <span>
+                                {party?.acronym ?? "sem partido"} · {p.office_geo && p.office_geo !== "BR" ? geoName(p.office_geo, { cities }) : p.uf}
+                              </span>
+                            </span>
+                            <span className={`aprov__val ${v >= 55 ? "is-ok" : v < 40 ? "is-bad" : ""}`} title={genderize(approvalLabel(v), genderOf(p))}>
+                              <b className="mono">{v}%</b>
+                              <i aria-hidden="true">
+                                <em style={{ width: `${v}%` }} />
+                              </i>
+                            </span>
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </MoreList>
+              ) : (
+                <p className="muted small" style={{ margin: 0 }}>
+                  Ninguém com este cargo neste estado agora.
+                </p>
+              )}
+              <p className="muted small mt" style={{ marginBottom: 0 }}>
+                {rated.length > MAX_ROWS ? `Mostrando os ${MAX_ROWS} mais bem avaliados de ${rated.length}. ` : ""}
+                Aprovação simulada pelo jogo: sai da reputação, dos escândalos, da economia (para quem governa) e do momento do mandato, e muda mês a mês. Quem está no cargo leva essa aprovação para a urna.
+              </p>
+            </>
+          ) : (
+            <Empty icon="chart" title="Ninguém com mandato agora" />
+          )}
+        </Panel>
+      </div>
       <Panel title="Mural de apoiadores" icon="heart" className="mt">
         {mural.length ? (
           <ul className="mural">

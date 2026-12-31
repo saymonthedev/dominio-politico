@@ -2,20 +2,22 @@ import { joinParty, relKey } from "./affiliation";
 import { ageAt, formatDatePt } from "./calendar";
 import { checkEligibility, emptyCampaign, ensureRace, geoName } from "./elections";
 import { familyOf, familyStateOf, roleLabel, type FamilyMember } from "./family";
-import { genderOf, looksFemale } from "./gender";
+import { genderOf, looksFemale, officeTitle } from "./gender";
 import { worldPriceLevel } from "./finance";
 import { hasMunicipalElections } from "./geo";
 import { ensureHousing } from "./housing";
 import { forgetClans, relativesOf, within } from "./kin";
 import { distinctName } from "./names";
 import { buildPerson, namesInUse } from "./npc";
-import { OFFICES, officesForElection, type OfficeCode } from "./ruleset";
+import { raceGeoFor } from "./partycampaign";
+import { inaugurationDate, OFFICES, officesForElection, type OfficeCode } from "./ruleset";
 import type { Ctx } from "./state";
 import { StoryCtx } from "./story/context";
 import { endCareer } from "./story/life";
 import { storyOf } from "./story/state";
+import { isExecutive } from "./sucessao";
 import { ballotNumber } from "./ticket";
-import type { CandidacyRow, ElectionRow, PersonRow, PersonStateRow } from "./types";
+import type { CandidacyRow, ElectionRow, PartyRow, PersonRow, PersonStateRow } from "./types";
 
 /**
  * Clã político (sugestão do jogador João Vitor). O jogador lança o cônjuge ou um filho(a) adulto(a)
@@ -25,6 +27,10 @@ import type { CandidacyRow, ElectionRow, PersonRow, PersonStateRow } from "./typ
  * cargo no território de quem governa, salvo a reeleição. E quando a carreira acaba (morte,
  * aposentadoria) ou o jogador passa o bastão, ele continua jogando com um herdeiro: o filho(a) ou o
  * cônjuge, que herda parte da base, o partido, o dinheiro e os aliados.
+ *
+ * Desde 31/12 (sugestão do jogador Igor Rodrigues) quem já está na política volta a ser lançado em
+ * toda eleição, para o mesmo cargo ou para outro, e segue carreira própria. A campanha de cada um
+ * fica em parentes.ts.
  */
 
 /** Parte do nome, da reputação e dos aliados que passa ao familiar e ao herdeiro. */
@@ -48,31 +54,88 @@ export function familyCandidates(ctx: Ctx, me: PersonRow, st: PersonStateRow): F
   return familyOf(ctx, me, st).filter((m) => (m.role === "CONJUGE" || m.role === "FILHO") && year - m.born >= 18 && !launched[m.id]);
 }
 
+/** Alguém da família que pode ser lançado: quem nunca disputou ou quem já está na política. */
+export interface RelativeChoice {
+  /** quem é na família do jogador (null: parente do clã, como um irmão que o pai lançou) */
+  member: FamilyMember | null;
+  /** já está na política: a pessoa no mundo */
+  person?: PersonRow;
+  /** pré-candidatura aberta, que dá para trocar por outro cargo até a convenção */
+  pre?: CandidacyRow;
+}
+
+const choiceId = (x: RelativeChoice) => x.member?.id ?? x.person!.id;
+/** O cargo no gênero de quem disputa ("deputada estadual"). */
+const officeOf = (x: PersonRow, office: OfficeCode) => officeTitle(office, genderOf(x)).toLowerCase();
+
+/**
+ * Quem da família pode ser lançado agora: o cônjuge e os filhos adultos que ainda não entraram na
+ * política e os parentes que já estão nela (com ou sem mandato) e não têm candidatura registrada.
+ */
+export function relativeChoices(ctx: Ctx, me: PersonRow, st: PersonStateRow): RelativeChoice[] {
+  const out: RelativeChoice[] = familyCandidates(ctx, me, st).map((member) => ({ member }));
+  const memberOf = new Map(Object.entries(politicosOf(st)).map(([m, id]) => [id, m]));
+  const members = new Map(familyOf(ctx, me, st).map((m) => [m.id, m]));
+  const gone = new Set(st.story?.family?.gone ?? []);
+  for (const x of relativesOf(ctx, me.id)) {
+    if (x.status !== "ACTIVE" || x.kind !== "FICTIONAL_GENERATED") continue;
+    const mid = memberOf.get(x.id);
+    if (mid && gone.has(mid)) continue; // separação: segue a carreira sem a família
+    const live = [...ctx.t.candidacies.values()].filter((c) => c.person_id === x.id && LIVE.includes(c.status) && ctx.t.elections.get(c.election_id)?.status !== "ENCERRADA");
+    if (live.some((c) => c.status !== "PRE")) continue;
+    out.push({ member: (mid && members.get(mid)) || null, person: x, pre: live[0] });
+  }
+  return out;
+}
+
 export function familyCandidateOptions(ctx: Ctx, me: PersonRow, st: PersonStateRow): Array<{ value: string; label: string }> {
   const year = Number(ctx.date.slice(0, 4));
-  return familyCandidates(ctx, me, st).map((m) => ({ value: m.id, label: `${m.name} (${roleLabel(m).toLowerCase()}, ${year - m.born} anos)` }));
+  return relativeChoices(ctx, me, st).map((x) => {
+    const p = x.person;
+    const role = x.member ? roleLabel(x.member).toLowerCase() : p?.role_label ?? "parente";
+    const now = !p ? "" : p.office_code ? ` · ${officeOf(p, p.office_code)}` : " · já na política";
+    const pre = p && x.pre ? ` · pré-candidatura a ${officeOf(p, x.pre.office_code)} em ${ctx.t.elections.get(x.pre.election_id)?.year ?? ""} (dá para trocar)` : "";
+    return { value: choiceId(x), label: `${p?.name ?? x.member!.name} (${role}, ${year - (p?.birth_year ?? x.member!.born)} anos)${now}${pre}` };
+  });
 }
 
-/** Eleições em que o familiar ainda pode entrar (filiação até o prazo da Justiça Eleitoral). */
+/** Eleições à vista em que alguém da família ainda pode entrar (as duas próximas). */
 function openElections(ctx: Ctx): ElectionRow[] {
-  return [...ctx.t.elections.values()].filter((e) => e.status !== "ENCERRADA" && ctx.date <= e.calendar.filiationDeadline).sort((a, b) => a.year - b.year);
+  return [...ctx.t.elections.values()]
+    .filter((e) => e.status !== "ENCERRADA" && ctx.date < e.calendar.conventionEnd)
+    .sort((a, b) => a.year - b.year)
+    .slice(0, 2);
 }
 
-/** Cargos que o familiar pode disputar: na cidade do jogador (municipais) ou no estado dele (gerais). */
-export function relativeOffices(ctx: Ctx, me: PersonRow): Array<{ e: ElectionRow; office: OfficeCode; geo: string }> {
-  const out: Array<{ e: ElectionRow; office: OfficeCode; geo: string }> = [];
-  for (const e of openElections(ctx).slice(0, 2)) {
+/** Quem ainda não tem partido só entra até o prazo de filiação; quem já é filiado, até a convenção. */
+const canEnter = (ctx: Ctx, x: RelativeChoice, e: ElectionRow) => !!x.person || ctx.date <= e.calendar.filiationDeadline;
+
+/** Onde a pessoa disputaria o cargo: na cidade ou no estado dela (quem ainda não entrou, nos do jogador). */
+function geoOf(me: PersonRow, x: RelativeChoice, office: OfficeCode): string {
+  const scope = OFFICES[office].scope;
+  if (x.person) return raceGeoFor(x.person, office);
+  return scope === "BR" ? "BR" : scope === "UF" ? me.uf : me.municipality;
+}
+
+/** Cargos que alguém da família pode disputar nas próximas eleições (qualquer um, proporcional ou majoritário). */
+export function relativeOffices(ctx: Ctx, me: PersonRow, st: PersonStateRow): Array<{ e: ElectionRow; office: OfficeCode; geos: string[] }> {
+  const choices = relativeChoices(ctx, me, st);
+  const out: Array<{ e: ElectionRow; office: OfficeCode; geos: string[] }> = [];
+  for (const e of openElections(ctx)) {
+    const able = choices.filter((x) => canEnter(ctx, x, e));
     for (const office of officesForElection(e.kind)) {
-      const scope = OFFICES[office].scope;
-      if (scope === "MUNICIPIO" && !hasMunicipalElections(me.uf)) continue;
-      out.push({ e, office, geo: scope === "BR" ? "BR" : scope === "UF" ? me.uf : me.municipality });
+      const who = able.filter((x) => OFFICES[office].scope !== "MUNICIPIO" || hasMunicipalElections((x.person ?? me).uf));
+      if (who.length) out.push({ e, office, geos: [...new Set(who.map((x) => geoOf(me, x, office)))] });
     }
   }
   return out;
 }
 
-export function relativeOfficeOptions(ctx: Ctx, me: PersonRow): Array<{ value: string; label: string }> {
-  return relativeOffices(ctx, me).map(({ e, office, geo }) => ({ value: `${e.id}|${office}|${geo}`, label: `${OFFICES[office].name}${geo === "BR" ? "" : ` (${geoName(geo, ctx.s)})`} em ${e.year}` }));
+export function relativeOfficeOptions(ctx: Ctx, me: PersonRow, st: PersonStateRow): Array<{ value: string; label: string }> {
+  return relativeOffices(ctx, me, st).map(({ e, office, geos }) => {
+    const place = geos[0] === "BR" ? "" : geos.length === 1 ? ` (${geoName(geos[0], ctx.s)})` : OFFICES[office].scope === "UF" ? " (no estado de cada um)" : " (na cidade de cada um)";
+    return { value: `${e.id}|${office}`, label: `${OFFICES[office].name}${place} em ${e.year}` };
+  });
 }
 
 /** O jogador ou alguém da família governa o território da disputa? (inelegibilidade reflexa) */
@@ -88,28 +151,115 @@ function familyBlock(ctx: Ctx, me: PersonRow, office: OfficeCode, geo: string): 
 /** Por que não dá para lançar alguém da família agora (null = dá). */
 export function launchBlocked(ctx: Ctx, me: PersonRow, st: PersonStateRow): string | null {
   if (!me.party_id) return "Filie-se a um partido: o familiar entra na mesma legenda.";
-  if (!familyCandidates(ctx, me, st).length) return "Ninguém da família pode entrar na política agora: precisa ser o cônjuge ou um filho(a) com 18 anos ou mais, que ainda não foi lançado(a).";
-  if (!relativeOffices(ctx, me).length) return "Nenhuma eleição aberta para novas filiações (o prazo da Justiça Eleitoral é 6 meses antes da votação).";
+  const choices = relativeChoices(ctx, me, st);
+  if (!choices.length) return "Ninguém da família pode ser lançado agora: precisa ser o cônjuge ou um filho(a) com 18 anos ou mais, ou um parente que já está na política e não tem candidatura registrada.";
+  const open = openElections(ctx);
+  if (!open.some((e) => choices.some((x) => canEnter(ctx, x, e)))) return "Nenhuma eleição aberta para a família (quem ainda não tem partido precisa se filiar até 6 meses antes da votação).";
   return null;
 }
 
-/** Lançar o familiar: entra no mundo filiado ao partido, com pré-candidatura ao cargo escolhido. */
+/** Mandato de Senado ou de quem governa que ainda estaria no meio na posse do cargo novo. */
+function midTerm(ctx: Ctx, person: PersonRow, office: OfficeCode, e: ElectionRow): string | null {
+  const posse = inaugurationDate(office, e.year);
+  for (const m of ctx.t.mandates.values()) {
+    if (m.person_id !== person.id || (m.status !== "ATIVO" && m.status !== "FUTURO") || (m.office_code !== "SENADOR" && !isExecutive(m.office_code))) continue;
+    if (OFFICES[m.office_code].rank < OFFICES[office].rank || m.end_on <= posse) continue;
+    return `${person.name} tem mandato de ${officeOf(person, m.office_code)} até ${formatDatePt(m.end_on)}: não dá para largar no meio e disputar um cargo igual ou menor.`;
+  }
+  return null;
+}
+
+/** O jogador disputa a mesma vaga majoritária pelo mesmo partido? (cada partido lança um nome só) */
+function sameSlot(ctx: Ctx, me: PersonRow, partyId: string, e: ElectionRow, office: OfficeCode, geo: string): boolean {
+  if (OFFICES[office].system !== "MAJORITARIO") return false;
+  return [...ctx.t.candidacies.values()].some((c) => c.person_id === me.id && c.race_id === `${e.id}:${office}:${geo}` && c.party_id === partyId && LIVE.includes(c.status));
+}
+
+/** Pré-candidatura de alguém da família: a convenção do partido decide. */
+function createPre(ctx: Ctx, me: PersonRow, x: PersonRow, party: PartyRow, e: ElectionRow, office: OfficeCode, geo: string): CandidacyRow {
+  const race = ensureRace(ctx, e, office, geo);
+  const c: CandidacyRow = {
+    id: ctx.id("cand", race.id, x.id),
+    world_id: ctx.world.id,
+    election_id: e.id,
+    race_id: race.id,
+    person_id: x.id,
+    party_id: party.id,
+    office_code: office,
+    geo,
+    status: "PRE",
+    is_player: false,
+    ballot_number: ballotNumber(ctx, party, office, race.id, x.id),
+    campaign: emptyCampaign(),
+    votes: 0,
+    vote_share: 0,
+    note: `Pré-candidatura da família de ${me.name}`,
+  };
+  ctx.save("candidacies", c);
+  x.stage = "PRE_CANDIDATO";
+  ctx.save("persons", x);
+  return c;
+}
+
+const placeOf = (ctx: Ctx, geo: string) => (geo === "BR" ? "" : ` (${geoName(geo, ctx.s)})`);
+
+/** Lançar alguém da família: quem é novo entra no mundo e no partido; quem já está na política disputa de novo. */
 export function launchRelative(ctx: Ctx, me: PersonRow, st: PersonStateRow, memberId: string, officeKey: string): Pick {
   const blocked = launchBlocked(ctx, me, st);
   if (blocked) return { ok: false, message: blocked };
-  const m = familyCandidates(ctx, me, st).find((x) => x.id === memberId);
-  if (!m) return { ok: false, message: "Essa pessoa não pode entrar na política agora (idade ou já lançada)." };
-  const target = relativeOffices(ctx, me).find((x) => `${x.e.id}|${x.office}|${x.geo}` === officeKey);
-  if (!target) return { ok: false, message: "Escolha um cargo de uma eleição aberta na sua cidade ou no seu estado." };
-  const { e, office, geo } = target;
+  const pick = relativeChoices(ctx, me, st).find((x) => choiceId(x) === memberId || x.person?.id === memberId);
+  if (!pick) return { ok: false, message: "Essa pessoa não pode ser lançada agora (idade, candidatura já registrada ou fora da política)." };
+  const [electionId, code] = String(officeKey ?? "").split("|");
+  const target = relativeOffices(ctx, me, st).find((x) => x.e.id === electionId && x.office === code);
+  if (!target) return { ok: false, message: "Escolha um cargo de uma eleição aberta." };
+  const { e, office } = target;
+  if (!canEnter(ctx, pick, e)) return { ok: false, message: `O prazo de filiação para ${e.year} acabou em ${formatDatePt(e.calendar.filiationDeadline)}: quem ainda não tem partido só entra na próxima eleição.` };
+  if (OFFICES[office].scope === "MUNICIPIO" && !hasMunicipalElections((pick.person ?? me).uf)) return { ok: false, message: "O Distrito Federal não tem eleições municipais." };
+  return pick.person ? relaunch(ctx, me, st, pick, e, office) : enterPolitics(ctx, me, st, pick.member!, e, office, geoOf(me, pick, office));
+}
+
+/** Quem já está na política disputa de novo: o mesmo cargo ou outro, pelo partido do jogador sempre que der. */
+function relaunch(ctx: Ctx, me: PersonRow, st: PersonStateRow, pick: RelativeChoice, e: ElectionRow, office: OfficeCode): Pick {
+  const x = pick.person!;
+  const geo = raceGeoFor(x, office);
+  const mine = ctx.t.parties.get(me.party_id!);
+  // sem mandato e dentro do prazo, acompanha o partido do jogador; com mandato, fica no dele (a troca custaria a cadeira)
+  const joins = !!mine && mine.status === "ATIVO" && x.party_id !== mine.id && !x.office_code && ctx.date <= e.calendar.filiationDeadline;
+  const party = joins ? mine : x.party_id ? ctx.t.parties.get(x.party_id) : undefined;
+  if (!party || party.status !== "ATIVO") return { ok: false, message: `${x.name} está sem partido, e o prazo de filiação para ${e.year} já passou.` };
+  if (pick.pre && pick.pre.race_id === `${e.id}:${office}:${geo}`) return { ok: false, message: `${x.name} já tem pré-candidatura a ${officeOf(x, office)} em ${e.year}.` };
+  if (sameSlot(ctx, me, party.id, e, office, geo)) return { ok: false, message: `Você mesmo(a) disputa essa vaga pelo ${party.acronym}, e o partido só lança um nome para ela. Escolha outro cargo.` };
+  const mid = midTerm(ctx, x, office, e);
+  if (mid) return { ok: false, message: mid };
+  const elig = checkEligibility(ctx, joins ? { ...x, party_id: party.id } : x, office, geo, e);
+  if (!elig.ok) return { ok: false, message: `${x.name} não pode disputar ${officeOf(x, office)} em ${e.year}: ${elig.reasons.join(" ")}` };
+  if (joins) joinParty(ctx, x, party);
+  if (pick.pre) {
+    pick.pre.status = "DESISTENTE";
+    pick.pre.note = `Trocou de disputa: pré-candidatura a ${officeOf(x, office)} em ${e.year}.`;
+    ctx.save("candidacies", pick.pre);
+  }
+  createPre(ctx, me, x, party, e, office, geo);
+  const again = x.office_code === office && x.office_geo === geo;
+  st.political_capital = clamp(st.political_capital - 2);
+  ctx.save("person_states", st);
+  const name = officeOf(x, office);
+  ctx.careerNews(me.id, `${x.name} ${again ? "tenta a reeleição" : "vai disputar de novo"}`, `Da família de ${me.name}, ${x.name} (${party.acronym}) lança pré-candidatura a ${name}${geo === "BR" ? "" : ` em ${geoName(geo, ctx.s)}`} em ${e.year}.`);
+  return {
+    ok: true,
+    message: `${x.name} lançou pré-candidatura a ${name}${placeOf(ctx, geo)} em ${e.year}, pelo ${party.acronym}${joins ? " (filiação feita agora)" : ""}.${pick.pre ? " A pré-candidatura anterior foi retirada." : ""} A convenção do partido decide; na campanha, ${x.name.split(" ")[0]} faz agenda própria e cresce mais com o seu apoio, com doações e com agenda em conjunto.`,
+  };
+}
+
+/** Quem é novo na política: entra no mundo filiado ao partido, com pré-candidatura ao cargo escolhido. */
+function enterPolitics(ctx: Ctx, me: PersonRow, st: PersonStateRow, m: FamilyMember, e: ElectionRow, office: OfficeCode, geo: string): Pick {
   const age = ageAt(m.born, OFFICES[office].election === "MUNICIPAL" ? e.first_round : `${e.year + 1}-01-01`);
   if (age < OFFICES[office].minAge) return { ok: false, message: `${m.name} teria ${age} anos: a idade mínima para ${OFFICES[office].name} é ${OFFICES[office].minAge}.` };
   const reflex = familyBlock(ctx, me, office, geo);
   if (reflex) return { ok: false, message: `Inelegível pela família: ${reflex}` };
-  if ([...ctx.t.candidacies.values()].some((c) => c.person_id === me.id && c.election_id === e.id && c.office_code === office && OFFICES[office].system === "MAJORITARIO" && LIVE.includes(c.status)))
-    return { ok: false, message: "Você mesmo(a) disputa esse cargo: escolha outro para o familiar." };
   const party = ctx.t.parties.get(me.party_id!);
   if (!party || party.status !== "ATIVO") return { ok: false, message: "Seu partido não está ativo." };
+  if (sameSlot(ctx, me, party.id, e, office, geo)) return { ok: false, message: "Você mesmo(a) disputa esse cargo: escolha outro para o familiar." };
 
   // a pessoa entra no mundo: o nome e a idade da família, parte do nome e da reputação do jogador
   const rng = ctx.rng("familiar", `${me.id}:${m.id}`);
@@ -155,37 +305,17 @@ export function launchRelative(ctx: Ctx, me: PersonRow, st: PersonStateRow, memb
   s.cla ??= { id: me.id };
   forgetClans(ctx);
   const elig = checkEligibility(ctx, fam, office, geo, e);
-  if (!elig.ok) return { ok: true, message: `${fam.name} entrou no ${party.acronym}, mas ainda não pode disputar ${OFFICES[office].name.toLowerCase()} em ${e.year}: ${elig.reasons.join(" ")}` };
-  const race = ensureRace(ctx, e, office, geo);
-  const c: CandidacyRow = {
-    id: ctx.id("cand", race.id, fam.id),
-    world_id: ctx.world.id,
-    election_id: e.id,
-    race_id: race.id,
-    person_id: fam.id,
-    party_id: party.id,
-    office_code: office,
-    geo,
-    status: "PRE",
-    is_player: false,
-    ballot_number: ballotNumber(ctx, party, office, race.id, fam.id),
-    campaign: emptyCampaign(),
-    votes: 0,
-    vote_share: 0,
-    note: `Pré-candidatura da família de ${me.name}`,
-  };
-  ctx.save("candidacies", c);
-  fam.stage = "PRE_CANDIDATO";
-  ctx.save("persons", fam);
+  if (!elig.ok) return { ok: true, message: `${fam.name} entrou no ${party.acronym}, mas ainda não pode disputar ${officeOf(fam, office)} em ${e.year}: ${elig.reasons.join(" ")}` };
+  createPre(ctx, me, fam, party, e, office, geo);
   st.political_capital = clamp(st.political_capital - 5);
   ctx.save("person_states", st);
   // a família é aliada de primeira hora
   const id = relKey(me.id, fam.id);
   ctx.save("relationships", { id, world_id: ctx.world.id, a_id: me.id, b_id: fam.id, score: 80, interactions: 1, last_on: ctx.date });
-  ctx.careerNews(me.id, `${fam.name} entra na política`, `${roleLabel(m)} de ${me.name}, ${fam.name} se filia ao ${party.acronym} e lança pré-candidatura a ${OFFICES[office].name.toLowerCase()}${geo === "BR" ? "" : ` em ${geoName(geo, ctx.s)}`} em ${e.year}.`);
+  ctx.careerNews(me.id, `${fam.name} entra na política`, `${roleLabel(m)} de ${me.name}, ${fam.name} se filia ao ${party.acronym} e lança pré-candidatura a ${officeOf(fam, office)}${geo === "BR" ? "" : ` em ${geoName(geo, ctx.s)}`} em ${e.year}.`);
   return {
     ok: true,
-    message: `${fam.name} se filiou ao ${party.acronym} e lançou pré-candidatura a ${OFFICES[office].name.toLowerCase()}${geo === "BR" ? "" : ` (${geoName(geo, ctx.s)})`} em ${e.year}. Herdou cerca de ${Math.round(INHERIT * 100)}% do seu nome e da sua reputação; a convenção do partido decide a candidatura. Para ajudar na campanha, declare apoio a ${fam.name.split(" ")[0]} na tela da carreira.`,
+    message: `${fam.name} se filiou ao ${party.acronym} e lançou pré-candidatura a ${officeOf(fam, office)}${placeOf(ctx, geo)} em ${e.year}. Herdou cerca de ${Math.round(INHERIT * 100)}% do seu nome e da sua reputação; a convenção do partido decide a candidatura. ${fam.name.split(" ")[0]} faz agenda própria toda semana e cresce mais com o seu apoio declarado, com doações e com agenda em conjunto (tela Família).`,
   };
 }
 

@@ -1,3 +1,4 @@
+import { noteScandal, type CrisisSource } from "../crise";
 import { relKey } from "../affiliation";
 import { internalOf, nudgeInternal, standingToSupport, type SupportGroup } from "../apoio-interno";
 import { bumpApproval } from "../approval";
@@ -48,7 +49,11 @@ export class Effects {
   private personTouched = false;
   private candTouched = false;
 
-  constructor(readonly c: StoryCtx) {}
+  constructor(
+    readonly c: StoryCtx,
+    /** o acontecimento que causa os efeitos (o motivo que as telas mostram) */
+    private readonly event?: { title: string; tags: readonly string[] },
+  ) {}
 
   private add(key: string, label: string, v: number, opt: { money?: boolean; bad?: boolean } = {}): void {
     if (!v) return;
@@ -150,11 +155,11 @@ export class Effects {
     this.add("debate", "preparo p/ debate", st.debate_prep - before);
   }
 
-  scandal(v: number): void {
-    const st = this.c.st;
-    const before = st.scandal;
-    st.scandal = clamp(st.scandal + v);
-    this.add("escandalo", "risco de escândalo", st.scandal - before, { bad: true });
+  /** exposição pública (escândalo), com o motivo para a tela Escândalos: por padrão, este acontecimento */
+  scandal(v: number, why?: { source: CrisisSource; cause: string }): void {
+    const { p, st, ctx } = this.c;
+    const w = why ?? { source: this.event?.tags.includes("IMPRENSA") ? ("REPORTAGEM" as const) : ("HISTORIA" as const), cause: this.event?.title ?? "Um acontecimento da carreira" };
+    this.add("escandalo", "exposição a escândalo", noteScandal(p, st, ctx.date, v, w.source, w.cause), { bad: true });
   }
 
   health(v: number): void {

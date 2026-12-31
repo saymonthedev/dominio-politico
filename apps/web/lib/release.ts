@@ -12,18 +12,18 @@ export interface Release {
 
 /** Com a assinatura ligada (chave do Mercado Pago na Vercel). */
 export const RELEASE: Release = {
-  id: "2026-12-31-festas",
+  id: "2026-12-31-familia-e-crises",
   date: "31 de dezembro de 2026",
-  title: "Feliz 2027!",
-  lede: "Tem um presente de boas festas no jogo, e quem preside o partido agora manda de verdade.",
+  title: "Sua família nas urnas",
+  lede: "Parentes em todas as eleições, pesquisa antes da candidatura, mapa dos seus votos e uma tela só para sair de escândalos.",
   items: [
-    { icon: "gift", text: "Presente para quem já joga: R$ 100 mil de dinheiro do jogo na conta do seu personagem. Abra pelo aviso do presente, no topo do jogo, até 10 de janeiro." },
-    { icon: "users", text: "Quem dirige o partido vê o próprio apoio interno: entre quem tem mandato, quem não tem, a militância e a juventude, estado por estado. Ele decide se a bancada segue a sua orientação, se a convenção confirma os seus nomes e se a oposição consegue derrubar você." },
-    { icon: "star", text: "Monte a chapa inteira: governador, senador, deputados, prefeitos e vereadores. Visite lideranças das cidades para trazer nomes novos, nomeie a executiva e acompanhe tudo na página do seu partido." },
-    { icon: "newspaper", text: "A imprensa cresce com você: a rádio do bairro dá lugar aos jornais e às TVs do estado e do país conforme o seu cargo." },
-    { icon: "ballot", text: "Nas eleições de deputado e vereador aparecem todos os eleitos e os primeiros suplentes, com os votos de cada um." },
-    { icon: "landmark", text: "Nenhum cargo fica vago: quando quem governa sai, assume o vice; sem ele, quem preside a Câmara ou o Senado. E ninguém mais acumula dois mandatos." },
-    { icon: "gavel", text: "O recurso contra uma condenação voltou a funcionar: o processo continua na tela durante os 30 dias para recorrer." },
+    { icon: "gift", text: "Ainda dá tempo: o presente de boas festas, R$ 100 mil de dinheiro do jogo, fica no aviso do topo até 10 de janeiro." },
+    { icon: "users", text: "Lance o cônjuge, os filhos e outros parentes em qualquer eleição, para qualquer cargo. Cada um faz a própria campanha, e você apoia, doa ou divide a agenda. Em Família dá para montar o visual de todos." },
+    { icon: "chart", text: "Antes de anunciar a candidatura, encomende uma pesquisa e veja como o seu nome sai em cada cargo." },
+    { icon: "map", text: "Depois da votação, um mapa mostra onde saíram os seus votos, cidade por cidade ou bairro por bairro." },
+    { icon: "megaphone", text: "Quem governa um estado acompanha as eleições das cidades e sobe no palanque de quem apoia para prefeito." },
+    { icon: "alert", text: "Escândalos: veja o que pesou contra você, quanto a investigação andou e as saídas, com o efeito e o custo de cada uma. O que você diz em entrevista fica gravado." },
+    { icon: "sliders", text: "A aprovação de cada político está em Ranking. Na página de cada pessoa você compara as posições dela com as suas, e em Finanças vê quanto ganha cada cargo e resgata o dinheiro não declarado, com o risco à vista." },
   ],
 };
 

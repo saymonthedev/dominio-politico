@@ -1,5 +1,5 @@
 import type { ActionDef, ActionResult } from "./actions";
-import { bumpApproval } from "./approval";
+import { bumpApproval, publicApproval } from "./approval";
 import { addDays, addMonths, formatDatePt } from "./calendar";
 import { geoName, ufOfGeo } from "./elections";
 import { genderOf, officeTitle } from "./gender";
@@ -339,7 +339,7 @@ export function executiveMandate(ctx: Ctx, personId: string): MandateRow | null 
 export function executiveApproval(ctx: Ctx, p: PersonRow, m: MandateRow): number {
   if (m.office_code === "PRESIDENTE") return ctx.world.gov.approval;
   if (p.kind === "PLAYER") return ctx.pstate(p.id)?.story?.approval ?? m.approval;
-  return m.approval;
+  return p.office_code === m.office_code ? publicApproval(ctx.s, p, ctx.date) ?? m.approval : m.approval;
 }
 
 const underInvestigation = (ctx: Ctx, personId: string) => [...ctx.t.investigations.values()].some((i) => i.person_id === personId && i.outcome == null);

@@ -1,8 +1,9 @@
 import type { ISODate } from "./calendar";
 import { OFFICES } from "./ruleset";
-import type { Ctx } from "./state";
+import { Rng } from "./rng";
+import type { Ctx, WorldState } from "./state";
 import { storyOf } from "./story/state";
-import type { PersonRow, PersonStateRow } from "./types";
+import type { EconomyRow, PersonRow, PersonStateRow } from "./types";
 
 /**
  * Aprovação popular de quem tem mandato (0–100). Começa perto da metade na posse
@@ -22,6 +23,35 @@ const EXECUTIVE = new Set(["PREFEITO", "GOVERNADOR", "PRESIDENTE"]);
 export function approvalOf(p: PersonRow, st: PersonStateRow | undefined): number | null {
   if (!p.office_code || !st?.story) return null;
   return st.story.approval ?? null;
+}
+
+/** O bolso de quem governa: inflação, desemprego e crescimento entram na conta de prefeito, governador e presidente. */
+function econMood(econ: EconomyRow | null | undefined): number {
+  return (econ?.gdp_growth ?? 2) * 1.5 - ((econ?.inflation_12m ?? 4.5) - 4) * 1.5 - ((econ?.unemployment ?? 8) - 8) * 1.2;
+}
+
+/**
+ * Aprovação de qualquer político com mandato (sugestão do jogador João Vitor). A do jogador é a que ele
+ * constrói no cargo; a do presidente, a do governo federal; a dos outros sai da reputação, dos escândalos,
+ * da economia (de quem governa) e do estilo do mandato, e muda devagar de um mês para o outro. É conta,
+ * não registro: vale para milhares de mandatos sem gravar nada, e a mesma pessoa tem sempre o mesmo
+ * número no mesmo mês, em qualquer tela.
+ */
+export function publicApproval(s: Pick<WorldState, "world" | "t" | "economy">, p: PersonRow, date: ISODate = s.world.game_date): number | null {
+  if (!p.office_code || p.status !== "ACTIVE") return null;
+  const st = s.t.person_states.get(p.id);
+  if (p.kind === "PLAYER") return Math.round(st?.story?.approval ?? clamp(52 + (p.reputation - 50) * 0.3 - (st?.scandal ?? 0) * 0.15));
+  if (p.office_code === "PRESIDENTE") return Math.round(s.world.gov.approval);
+  const key = `${s.world.seed}|aprovacao|${p.id}|${p.office_code}|${p.office_geo ?? ""}`;
+  const month = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+  const node = (k: number) => new Rng(`${key}|${k}`).normal(0, 5);
+  const q = Math.floor(month / 4);
+  const f = (month % 4) / 4;
+  // escândalo pesa sempre; crise aberta (acima de 40) derruba de vez
+  const scandal = st?.scandal ?? 0;
+  let v = 50 + (p.reputation - 50) * 0.35 - scandal * 0.25 - Math.max(0, scandal - 40) * 0.4 + new Rng(key).normal(0, 7) + node(q) * (1 - f) + node(q + 1) * f;
+  if (EXECUTIVE.has(p.office_code)) v += econMood(s.economy) * 0.7 - 1.5;
+  return Math.round(clamp(v, 4, 92));
 }
 
 /** Na posse (ou para quem já tinha mandato antes deste sistema): ponto de partida. */
@@ -61,8 +91,7 @@ export function monthlyApproval(ctx: Ctx): void {
     let base = 50 + (p.reputation - 50) * 0.35 - st.scandal * 0.25;
     if (EXECUTIVE.has(p.office_code)) {
       // quem governa responde pelo bolso: inflação e desemprego entram na conta
-      const mood = (econ?.gdp_growth ?? 2) * 1.5 - ((econ?.inflation_12m ?? 4.5) - 4) * 1.5 - ((econ?.unemployment ?? 8) - 8) * 1.2;
-      base += mood;
+      base += econMood(econ);
       if (p.office_code === "PRESIDENTE") base = base * 0.4 + ctx.world.gov.approval * 0.6;
       base -= 1.5; // o desgaste de governar
     }

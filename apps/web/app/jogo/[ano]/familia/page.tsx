@@ -1,15 +1,21 @@
-import { Ctx, FAMILY_ACTION_IDS, familyOf, geoName, monthlyStatement, OFFICES, politicosOf, roleLabel, type FamilyMember, genderOf, personWord, officeTitle } from "@dp/engine";
+import { Ctx, endorseTargets, FAMILY_ACTION_IDS, familyOf, familyState, geoName, monthlyStatement, politicosOf, relativeCampaignViews, roleLabel, type FamilyMember, genderOf, personWord, officeTitle } from "@dp/engine";
 import { ActionPanel } from "@/components/ActionPanel";
 import { AvatarSvg } from "@/components/Avatar";
+import { AvatarEditor } from "@/components/game/AvatarEditor";
+import { FamilyCampaigns } from "@/components/game/FamilyCampaigns";
 import { GameHeader, Panel } from "@/components/game/Page";
 import { actionsFor } from "@/lib/actions-view";
-import { avatarCode, defaultAvatar, parseAvatar } from "@/lib/avatar-code";
+import { avatarCode, defaultAvatar, isAvatarCode, parseAvatar } from "@/lib/avatar-code";
 import { fmtMoney } from "@/lib/format";
 import { playerState, requireMe } from "@/lib/game";
 
-/** Rosto de cada familiar: sorteado pelo personagem e pelo familiar, com cabelo grisalho nos pais e roupa de criança nos pequenos. */
-function memberAvatar(seed: string, m: FamilyMember, age: number): string {
-  const s = parseAvatar(defaultAvatar(`${seed}|${m.id}`))!;
+/**
+ * Rosto de cada familiar: o que o jogador escolheu ou, sem escolha, um sorteado pelo personagem e pelo
+ * familiar, com cabelo grisalho nos pais e roupa de criança nos pequenos.
+ */
+function memberAvatar(seed: string, m: FamilyMember, age: number, chosen?: string): string {
+  if (chosen && isAvatarCode(chosen)) return chosen;
+  const s = parseAvatar(defaultAvatar(`${seed}|${m.id}`, m.female ? "F" : "M"))!;
   if (m.role === "PAI" || m.role === "MAE") s.hairColor = age > 70 ? 6 : 5;
   if (age < 18) Object.assign(s, { facial: 0, glasses: 0, top: 3 });
   if (m.female && (s.facial ?? 0) > 0) s.facial = 0;
@@ -30,12 +36,19 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   const p = state.t.persons.get(me.person.id) ?? me.person;
   const st = state.t.person_states.get(me.person.id) ?? me.state;
   const members = familyOf({ world: state.world, date: state.world.game_date }, p, st);
+  const faces = familyState(st)?.faces ?? {};
   const now = Number(state.world.game_date.slice(0, 4));
   const kids = members.filter((m) => m.role === "FILHO" && now - m.born < 18).length;
   const statement = kids ? monthlyStatement(new Ctx(state, "view"), p, st) : null;
   const kidsCost = statement?.items.find((i) => i.kind === "FAMILIA")?.amount ?? 0;
   // "corrigir" só aparece para quem tem alguém a corrigir (casou ou teve filho pelo jogo)
-  const actions = actionsFor(state, me.person.id, ["VIDA"]).filter((a) => FAMILY_ACTION_IDS.has(a.id) && (a.id !== "acertar_familia" || !a.reason));
+  const ctx = new Ctx(state, "view");
+  const campaigns = relativeCampaignViews(ctx, p, st);
+  const canBack = campaigns.length ? new Set(endorseTargets(ctx, p).map((c) => c.id)) : new Set<string>();
+  const actions = actionsFor(state, me.person.id, ["VIDA", "BASE"]).filter(
+    // a doação e a agenda em conjunto só aparecem com alguém da família na disputa
+    (a) => FAMILY_ACTION_IDS.has(a.id) && (a.id !== "acertar_familia" || !a.reason) && (campaigns.length || (a.id !== "doar_campanha" && a.id !== "campanha_familiar")),
+  );
   const order = { CONJUGE: 0, FILHO: 1, MAE: 2, PAI: 3 } as const;
   // clã político: quem da família o jogador lançou (cargo, candidatura ou só a filiação)
   const politicos = politicosOf(st);
@@ -46,7 +59,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
     const party = x.party_id ? state.t.parties.get(x.party_id)?.acronym : null;
     if (x.office_code) return { id: x.id, text: `${officeTitle(x.office_code, genderOf(x))}${x.office_geo && x.office_geo !== "BR" ? ` (${geoName(x.office_geo, state)})` : ""}${party ? ` · ${party}` : ""}` };
     const c = [...state.t.candidacies.values()].find((k) => k.person_id === x.id && ["PRE", "HOMOLOGADA", "SEGUNDO_TURNO"].includes(k.status));
-    if (c) return { id: x.id, text: `${c.status === "PRE" ? "pré-candidatura" : "candidatura"} a ${OFFICES[c.office_code].name.toLowerCase()}${party ? ` pelo ${party}` : ""}` };
+    if (c) return { id: x.id, text: `${c.status === "PRE" ? "pré-candidatura" : "candidatura"} a ${officeTitle(c.office_code, genderOf(x)).toLowerCase()}${party ? ` pelo ${party}` : ""}` };
     return { id: x.id, text: party ? `${personWord("filiado(a)", genderOf(x))} ao ${party}` : "na política" };
   };
 
@@ -63,10 +76,11 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
                   .map((m) => {
                     const age = now - m.born;
                     const [label, tone] = bondLabel(m.bond);
+                    const face = memberAvatar(me.person.id, m, age, faces[m.id]);
                     return (
                       <li key={m.id} className="fam__card">
                         <span className="fam__face">
-                          <AvatarSvg code={memberAvatar(me.person.id, m, age)} />
+                          <AvatarSvg code={face} />
                         </span>
                         <div className="fam__who">
                           <b>{m.name}</b>
@@ -88,6 +102,9 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
                             <small>{label}</small>
                           </div>
                         </div>
+                        <span className="fam__edit">
+                          <AvatarEditor year={year} code={face} relative={{ id: m.id, name: m.name, child: age < 18, custom: isAvatarCode(faces[m.id]) }} />
+                        </span>
                       </li>
                     );
                   })}
@@ -101,6 +118,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
               </p>
             )}
           </Panel>
+          {campaigns.length > 0 && <FamilyCampaigns year={year} views={campaigns} canBack={canBack} acronyms={new Map([...state.t.parties.values()].map((x) => [x.id, x.acronym]))} />}
         </div>
         <div className="gstack">
           <Panel title="Tempo com a família" icon="heart">
@@ -112,7 +130,8 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
               <li>Família próxima ajuda a descansar no fechamento do mês; distante, aumenta o cansaço.</li>
               <li>Se a relação com o cônjuge chegar a zero, vocês se separam.</li>
               <li>Cada filho menor de idade entra nas despesas do mês até os 18 anos.</li>
-              <li>Clã político: o cônjuge ou um filho adulto pode entrar no seu partido e disputar eleição, herdando parte do seu nome. Parente de prefeito, governador ou presidente não disputa cargo no território de quem governa, salvo a reeleição.</li>
+              <li>Clã político: em cada eleição você pode lançar o cônjuge, os filhos adultos e quem da família já está na política, para qualquer cargo. Parente de prefeito, governador ou presidente não disputa cargo no território de quem governa, salvo a reeleição.</li>
+              <li>Quem está na disputa faz agenda própria toda semana. Declarar apoio, doar e fazer agenda em conjunto aceleram a campanha.</li>
               <li>Quando a carreira acabar, ou se você passar o bastão, dá para continuar jogando com um herdeiro da família.</li>
             </ul>
           </Panel>

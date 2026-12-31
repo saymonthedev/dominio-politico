@@ -242,7 +242,13 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
         icon="search"
         title="Investigações"
         lede="Dossiês, denúncias, CPIs e processos. Cada caso mostra o que está sendo apurado, a lei, as provas, as medidas e a chance de condenação."
-      />
+      >
+        {(mineOpen.length > 0 || me.state.scandal >= 3) && (
+          <a className="ui-btn ui-btn--ghost ui-btn--sm" href={`/jogo/${year}/escandalos`}>
+            <Icon name="alert" size={15} /> <span>Exposição na imprensa e saídas</span>
+          </a>
+        )}
+      </GameHeader>
 
       <div className="hint-band">
         <Icon name="shield" size={18} />

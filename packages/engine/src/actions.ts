@@ -4,6 +4,7 @@ import { chamberOf, executiveMandate, isImpeachment, openImpeachmentOf, PLENARIO
 import { CABINET_ACTIONS } from "./secretariado";
 import { BETWEEN_ACTIONS, countConselho, leaveForCandidacy } from "./entre-eleicoes";
 import { BUDGET_ACTIONS } from "./orcamento";
+import { CRISIS_ACTIONS, noteScandal, quietBlocks } from "./crise";
 import { missionProgress } from "./missoes";
 import { startBaseline, startProgress } from "./inicio";
 import { bumpApproval } from "./approval";
@@ -73,8 +74,12 @@ import { BALLOT_DIGITS, ballotChoices, ballotNumber, coalitionAccepts, coalition
 import { askPatron, patronBlocked } from "./padrinho";
 import { answerSupportRequest, declareSupport, endorseBlocked, indicateSuccessor, requestOptions, successorBlocked } from "./apoio";
 import { heirChoices, launchBlocked, launchRelative, passBaton } from "./cla";
+import { followBlocked, followCity, rally, rallyBlocked } from "./palanque";
+import { scenarioBlocked, scenarioPoll } from "./cenarios";
+import { addBase } from "./votacao";
+import { campaignWithRelative, jointCampaignBlocked, relativeCampaigns } from "./parentes";
 
-export type ActionCategory = "BASE" | "PARTIDO" | "MEU_PARTIDO" | "CAMPANHA" | "MANDATO" | "INVESTIGACAO" | "ESQUEMA" | "FINANCAS" | "VIDA" | "BENS" | "COMANDO";
+export type ActionCategory = "BASE" | "PARTIDO" | "MEU_PARTIDO" | "CAMPANHA" | "MANDATO" | "INVESTIGACAO" | "ESQUEMA" | "FINANCAS" | "VIDA" | "BENS" | "COMANDO" | "CRISE";
 
 export interface ActionParam {
   name: string;
@@ -88,6 +93,8 @@ export interface ActionParam {
     | "city_move"
     | "axis"
     | "choice"
+    | "crisis_ally"
+    | "crisis_agenda"
     | "text"
     | "number"
     | "amount"
@@ -126,6 +133,9 @@ export interface ActionParam {
     | "support_request"
     | "successor"
     | "family_candidate"
+    | "relative_campaign"
+    | "city_follow"
+    | "rally_target"
     | "relative_office"
     | "heir"
     | "cabinet_post"
@@ -178,6 +188,10 @@ export interface ActionDef {
 
 const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const fmtMoney = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
+
+/** Quantias para resgatar o dinheiro não declarado (R$ de 2026) e quanto dele chega à conta. */
+export const LAUNDER_AMOUNTS = [50_000, 200_000, 1_000_000];
+export const LAUNDER_NET = 0.7;
 
 /** Emendas por ano de cada mandato parlamentar (sugestão do jogador Rian Andrade). */
 const EMENDA_COTA: Partial<Record<OfficeCode, number>> = { DEP_FEDERAL: 8, SENADOR: 8, DEP_ESTADUAL: 6, VEREADOR: 4 };
@@ -801,12 +815,48 @@ export const ACTIONS: ActionDef[] = [
     id: "declarar_apoio",
     label: "Declarar apoio a uma candidatura",
     description:
-      "Apoiar publicamente quem disputa na sua cidade, no seu estado ou a Presidência (jogadores ou personagens do jogo). O apoio soma na votação conforme a sua popularidade na região; se o candidato vencer, você ganha prestígio, e se perder, paga um preço. Apoiar o rival de quem o seu partido lançou desagrada a direção. Até 6 apoios por eleição, um por disputa.",
+      "Apoiar publicamente quem disputa na sua cidade, no seu estado ou a Presidência (jogadores ou personagens do jogo). O apoio soma na votação conforme a sua popularidade na região; se o candidato vencer, você ganha prestígio, e se perder, paga um preço. Apoiar o rival de quem o seu partido lançou desagrada a direção. Até 6 apoios por eleição, um por disputa; quem governa o estado, senadores, deputados e presidentes de diretório apoiam até 12, também nas cidades do estado.",
     category: "PARTIDO",
     energy: 6,
     params: [{ name: "candidatura", label: "Candidatura", type: "endorse_target" }],
     available: (ctx, p, st) => endorseBlocked(ctx, p, st),
     run: ({ ctx, p, st, params }) => declareSupport(ctx, p, st, params.candidatura),
+  },
+  {
+    id: "pesquisa_cenario",
+    label: "Encomendar pesquisa de cenário",
+    description:
+      "Antes de escolher a disputa, teste o seu nome para cada cargo majoritário das próximas eleições (prefeito, governador, senador e presidente) contra quem já está na corrida e os nomes mais fortes dos partidos. O resultado compara os cargos lado a lado na tela Campanha.",
+    category: "PARTIDO",
+    energy: 4,
+    costFn: (ctx) => scaledAmount(ctx, 25_000),
+    available: (ctx, p, st) => scenarioBlocked(ctx, p) ?? (st.money < scaledAmount(ctx, 25_000) ? `A pesquisa custa ${fmtMoney(scaledAmount(ctx, 25_000))}.` : null),
+    run: ({ ctx, p, st }) => {
+      const r = scenarioPoll(ctx, p, st);
+      if (r.ok) spend(ctx, p, st, scaledAmount(ctx, 25_000), "Pesquisa de cenário");
+      return r;
+    },
+  },
+  {
+    id: "acompanhar_cidade",
+    label: "Entrar na eleição de uma cidade",
+    description:
+      "Quem governa o estado ou o país, senadores, deputados e presidentes de diretório estadual ou nacional escolhem cidades para acompanhar na eleição municipal. A cidade ganha disputa completa, com um nome do seu partido, e você pode declarar apoio e subir no palanque de quem escolher.",
+    category: "PARTIDO",
+    energy: 6,
+    params: [{ name: "cidade", label: "Cidade", type: "city_follow" }],
+    available: (ctx, p, st) => followBlocked(ctx, p, st),
+    run: ({ ctx, p, st, params }) => followCity(ctx, p, st, params.cidade),
+  },
+  {
+    id: "palanque",
+    label: "Subir no palanque de quem você apoia",
+    description: "Um evento de campanha ao lado de uma candidatura que tem o seu apoio declarado, em qualquer eleição. Sua popularidade leva público, voluntários e nome conhecido para a campanha, e vocês se aproximam. Repetir demais com a mesma pessoa rende menos.",
+    category: "PARTIDO",
+    energy: 10,
+    params: [{ name: "candidatura", label: "Candidatura", type: "rally_target" }],
+    available: (ctx, p, st) => rallyBlocked(ctx, p, st),
+    run: ({ ctx, p, st, params, dr }) => rally(ctx, p, st, params.candidatura, dr),
   },
   {
     id: "responder_pedido_apoio",
@@ -834,9 +884,9 @@ export const ACTIONS: ActionDef[] = [
   },
   {
     id: "lancar_familiar",
-    label: "Lançar alguém da família na política",
+    label: "Lançar alguém da família numa eleição",
     description:
-      "O clã político: o cônjuge ou um filho(a) adulto(a) se filia ao seu partido e lança pré-candidatura, herdando cerca de 35% do seu nome e da sua reputação e somando votos na legenda. Pela Constituição (art. 14, § 7º), parente de prefeito, governador ou presidente não disputa cargo no território de quem governa, salvo a reeleição.",
+      "O clã político: em cada eleição você pode lançar o cônjuge, os filhos adultos e quem da família já está na política, para qualquer cargo, proporcional ou majoritário, inclusive a reeleição. Quem entra agora se filia ao seu partido e herda cerca de 35% do seu nome e da sua reputação; quem já está na política segue a própria carreira. Pela Constituição (art. 14, § 7º), parente de prefeito, governador ou presidente não disputa cargo no território de quem governa, salvo a reeleição.",
     category: "VIDA",
     energy: 10,
     params: [
@@ -845,6 +895,17 @@ export const ACTIONS: ActionDef[] = [
     ],
     available: (ctx, p, st) => launchBlocked(ctx, p, st),
     run: ({ ctx, p, st, params }) => launchRelative(ctx, p, st, params.familiar, params.cargo),
+  },
+  {
+    id: "campanha_familiar",
+    label: "Fazer campanha com alguém da família",
+    description:
+      "Uma agenda em conjunto com o parente que está na disputa: a sua popularidade vai para a rua com ele. Rende nome conhecido, voluntários e apoio nos grupos de eleitores, e aproxima a família. Se você também é candidato(a), sua campanha aparece junto. Repetir demais rende menos.",
+    category: "VIDA",
+    energy: 12,
+    params: [{ name: "campanha", label: "Campanha", type: "relative_campaign" }],
+    available: (ctx, p) => jointCampaignBlocked(ctx, p),
+    run: ({ ctx, p, st, params, dr }) => campaignWithRelative(ctx, p, st, params.campanha, dr),
   },
   {
     id: "passar_bastao",
@@ -1124,7 +1185,7 @@ export const ACTIONS: ActionDef[] = [
   }),
   campaignAction("resposta_crise", "Responder a ataques e boatos", "Nota oficial, checagem e direito de resposta.", 15, 10_000, ({ ctx, p, st }, c) => {
     c.campaign.rumor_damage *= 0.5;
-    st.scandal = Math.max(0, st.scandal - 3);
+    noteScandal(p, st, ctx.date, -3, "RESPOSTA", "Resposta da equipe a ataques e boatos");
     for (const r of ctx.t.rumors.values()) {
       if (r.target_id === p.id && r.status === "ATIVO") {
         r.status = "DESMENTIDO";
@@ -1331,6 +1392,7 @@ export const ACTIONS: ActionDef[] = [
       addReach(st, p.uf, 0.02 * f);
       p.reputation = clamp(p.reputation + 1.5 * f);
       const name = cityName(ctx.s, city) ?? "a cidade";
+      addBase(st, city, f);
       bumpApproval(p, st, ctx.date, 1.5 * f, `Emenda destinada a ${name}`);
       // em troca, a prefeitura (quem a ocupa no mundo) passa a ver você com bons olhos
       const mayor = [...ctx.t.mandates.values()].find((m) => m.status === "ATIVO" && m.office_code === "PREFEITO" && m.geo === city);
@@ -1886,25 +1948,26 @@ export const ACTIONS: ActionDef[] = [
   }),
   {
     id: "lavar_dinheiro",
-    label: "Lavar dinheiro não declarado",
-    description: "Dar aparência legal ao dinheiro por fora, com perda de cerca de 30% no caminho. Movimentações grandes chamam a atenção do Coaf.",
+    label: "Resgatar dinheiro não declarado (lavagem)",
+    description: "Traz o dinheiro por fora para a sua conta, com aparência legal: 70% entram no saldo e 30% ficam no caminho. É crime, deixa rastro, e quantias grandes chamam a atenção do Coaf.",
     category: "ESQUEMA",
     crime: "LAVAGEM",
     energy: 15,
-    params: [{ name: "amount", label: "Quanto lavar", type: "amount", amounts: [50_000, 200_000, 1_000_000] }],
+    params: [{ name: "amount", label: "Quanto resgatar", type: "amount", amounts: LAUNDER_AMOUNTS }],
     available: (ctx, p) => crimeOpportunity(ctx, p, "LAVAGEM"),
     run: ({ ctx, p, st, params }) => {
-      const asked = pickAmount(ctx, params.amount, [50_000, 200_000, 1_000_000]);
+      // "tudo": a tela de Finanças resgata o que houver de uma vez
+      const asked = params.amount === "tudo" ? Math.floor(st.dirty_money) : pickAmount(ctx, params.amount, LAUNDER_AMOUNTS);
       if (!asked) return { ok: false, message: "Escolha um dos valores." };
       const amount = Math.min(asked, Math.floor(st.dirty_money));
       if (amount <= 0) return { ok: false, message: "Você não tem dinheiro não declarado." };
-      const net = Math.round(amount * 0.7);
+      const net = Math.round(amount * LAUNDER_NET);
       st.dirty_money -= amount;
       st.money += net;
       addOtherAssets(st, Math.round(amount * 0.1));
       const r = commitCrime(ctx, p, "LAVAGEM", { amount });
       ctx.insert("finance_transactions", { id: ctx.id("fin", p.id, "lavagem"), world_id: ctx.world.id, person_id: p.id, candidacy_id: null, kind: "LAVAGEM", amount: net, declared: true, game_date: ctx.date, description: `"Lucros" de empresa de fachada (dinheiro lavado via ${r.partner?.role_label ?? "intermediário"})` });
-      return { ok: true, message: `${fmtMoney(amount)} lavados: ${fmtMoney(net)} entraram na sua conta como se fossem lucros de empresa.` };
+      return { ok: true, message: `${fmtMoney(amount)} resgatados: ${fmtMoney(net)} entraram na sua conta como se fossem lucros de empresa. O rastro ficou.` };
     },
   },
   {
@@ -2264,6 +2327,7 @@ export const ACTIONS: ActionDef[] = [
   ...CABINET_ACTIONS,
   ...BETWEEN_ACTIONS,
   ...BUDGET_ACTIONS,
+  ...CRISIS_ACTIONS,
   donateToCampaign(),
   socialPost(),
 ];
@@ -2321,20 +2385,25 @@ export function playerCampaigns(ctx: Ctx, exceptId: string): CandidacyRow[] {
   });
 }
 
+/** Campanhas para as quais o jogador pode doar: de outros jogadores e dos parentes dele que estão na disputa. */
+export function donationCampaigns(ctx: Ctx, me: PersonRow): CandidacyRow[] {
+  return [...relativeCampaigns(ctx, me), ...playerCampaigns(ctx, me.id)];
+}
+
 /** Limite de doação de pessoa física: 10% da renda bruta do ano (Lei 9.504/97, art. 23). */
 export function donationRoom(ctx: Ctx, p: PersonRow, st: PersonStateRow): number {
   const given = Number(storyOf(st, p, ctx.date).flags[`doacoes:${ctx.date.slice(0, 4)}`] ?? 0);
   return Math.max(0, Math.floor(st.income_last_year * 0.1) - given);
 }
 
-/** Doação de um jogador para a campanha de outro: dinheiro declarado, mural de apoiadores e proximidade. */
+/** Doação de um jogador para a campanha de outro ou de um parente: dinheiro declarado, mural de apoiadores e proximidade. */
 function donateToCampaign(): ActionDef {
   // dentro da função: ela é chamada na montagem da lista de ações, antes das constantes do fim do arquivo
   const DONATION_AMOUNTS = [500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000];
   return {
     id: "doar_campanha",
-    label: "Doar para a campanha de outro jogador",
-    description: "Apoie um aliado com dinheiro seu, declarado à Justiça Eleitoral. Pessoa física pode doar até 10% da renda bruta do ano (Lei 9.504/97, art. 23). Seu nome entra no mural de apoiadores da campanha.",
+    label: "Doar para uma campanha",
+    description: "Apoie outro jogador ou alguém da sua família com dinheiro seu, declarado à Justiça Eleitoral. Pessoa física pode doar até 10% da renda bruta do ano (Lei 9.504/97, art. 23). Seu nome entra no mural de apoiadores, e a campanha de um parente cresce mais rápido com dinheiro no caixa.",
     category: "BASE",
     energy: 5,
     params: [
@@ -2342,13 +2411,13 @@ function donateToCampaign(): ActionDef {
       { name: "valor", label: "Valor", type: "amount", amounts: DONATION_AMOUNTS },
     ],
     available: (ctx, p, st) => {
-      if (!playerCampaigns(ctx, p.id).length) return "Nenhum outro jogador está em campanha agora.";
+      if (!donationCampaigns(ctx, p).length) return "Nenhum outro jogador nem parente seu está em campanha agora.";
       const min = scaledAmount(ctx, DONATION_AMOUNTS[0]);
       if (donationRoom(ctx, p, st) < min) return "Pela lei eleitoral, você só pode doar até 10% da sua renda bruta do ano, e já chegou a esse limite (ou ainda não teve renda este ano).";
       return st.money < min ? "Saldo insuficiente." : null;
     },
     run: ({ ctx, p, st, params }) => {
-      const c = playerCampaigns(ctx, p.id).find((x) => x.id === params.candidatura);
+      const c = donationCampaigns(ctx, p).find((x) => x.id === params.candidatura);
       if (!c) return { ok: false, message: "Essa campanha não está recebendo doações agora." };
       const amount = pickAmount(ctx, params.valor, DONATION_AMOUNTS);
       if (!amount) return { ok: false, message: "Escolha um dos valores da lista." };
@@ -2451,7 +2520,7 @@ export function availableActions(ctx: Ctx, personId: string): Array<{ def: Actio
   const st = ctx.pstate(personId);
   if (!p || !st) return [];
   return ACTIONS.map((def) => {
-    let reason = jailReason(ctx, st, def.id) ?? injuryBlocks(st, ctx.date, def.id) ?? def.available(ctx, p, st);
+    let reason = jailReason(ctx, st, def.id) ?? injuryBlocks(st, ctx.date, def.id) ?? quietBlocks(st, ctx.date, def) ?? def.available(ctx, p, st);
     if (!reason && st.energy < def.energy) reason = `Energia insuficiente (${def.energy}).`;
     return { def, reason };
   });
@@ -2464,7 +2533,7 @@ export function performAction(ctx: Ctx, personId: string, actionId: string, para
   if (!p || !st || p.kind !== "PLAYER") return { ok: false, message: "Personagem não encontrado." };
   if (p.status !== "ACTIVE") return { ok: false, message: "Seu personagem está fora da vida pública." };
   if (!def) return { ok: false, message: "Ação desconhecida." };
-  const reason = jailReason(ctx, st, def.id) ?? injuryBlocks(st, ctx.date, def.id) ?? def.available(ctx, p, st);
+  const reason = jailReason(ctx, st, def.id) ?? injuryBlocks(st, ctx.date, def.id) ?? quietBlocks(st, ctx.date, def) ?? def.available(ctx, p, st);
   if (reason) return { ok: false, message: reason };
   if (st.energy < def.energy) return { ok: false, message: `Energia insuficiente: esta ação exige ${def.energy}.` };
   for (const param of def.params ?? []) {

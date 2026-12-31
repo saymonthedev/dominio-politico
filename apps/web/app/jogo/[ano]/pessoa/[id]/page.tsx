@@ -1,12 +1,11 @@
 import { notFound } from "next/navigation";
-import { AXES, AXIS_INFO, CRIMES, OFFICES, canBeTargeted, dossierLabel, geoName, type Finding, type MandateRow, type NewsRow, type PersonRow, genderOf, officeTitle, stageTitle } from "@dp/engine";
+import { approvalLabel, AXES, AXIS_INFO, comparePositions, CRIMES, canBeTargeted, dossierLabel, genderize, geoName, publicApproval, type Axis, type Finding, type MandateRow, type NewsRow, type PersonRow, genderOf, officeTitle, stageTitle } from "@dp/engine";
 import { NewsList } from "@/components/game/NewsList";
 import { Empty, Kpi, Panel, Pill } from "@/components/game/Page";
 import { QuickAction } from "@/components/game/QuickAction";
 import { Icon } from "@/components/Icon";
 import { PersonAvatar, PhotoCredit } from "@/components/PersonAvatar";
 import { avatarOf } from "@/lib/avatar";
-import { STAGE_LABEL } from "@/components/ui";
 import { fmtDate } from "@/lib/format";
 import { getParties, getSession, partyMap, requireMe, playerState } from "@/lib/game";
 import { photoOf } from "@/lib/photos";
@@ -39,8 +38,15 @@ export default async function Page({ params }: { params: Promise<{ ano: string; 
   const news = (nQ.data ?? []) as NewsRow[];
   const real = person.kind === "REAL_ACTIVE_AT_SNAPSHOT" || person.kind === "REAL_HISTORICAL";
   const photo = photoOf(person);
-  // jogador: o avatar desenhado sai do mundo em memória (a vida de cada jogador só o dono lê no banco)
-  const avatar = person.kind === "PLAYER" ? avatarOf(await playerState(year), person) : null;
+  // jogador e parente de jogador: o avatar desenhado sai do mundo em memória (a vida de cada jogador só o dono lê no banco)
+  const state = await playerState(year);
+  const avatar = avatarOf(state, person);
+  const approval = publicApproval(state, person);
+  // posições: o que os dois pensam, os projetos e as propostas de campanha de cada um
+  const cmp = person.id === me.person.id ? null : comparePositions(me.person.ideology, person.ideology);
+  const themes = (xs: Axis[]) => xs.map((x) => AXIS_INFO[x].label.toLowerCase()).join(" e ");
+  const bills = [...state.t.bills.values()].filter((b) => b.author_person_id === person.id).slice(-4).reverse();
+  const pledges = [...state.t.candidacies.values()].filter((c) => c.person_id === person.id).flatMap((c) => c.campaign.proposals ?? []).slice(-4);
   const isMe = person.id === me.person.id;
   const rel = relQ.data as { score: number; interactions: number } | null;
   const age = Number((await sb.from("worlds").select("game_date").eq("id", me.worldId).maybeSingle()).data?.game_date?.slice(0, 4) ?? year) - person.birth_year;
@@ -89,6 +95,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string; 
         <Kpi label="Idade" value={`${age} anos`} />
         <Kpi label="Reputação" value={Math.round(person.reputation)} />
         <Kpi label="Visibilidade" value={Math.round(person.visibility)} />
+        {approval != null && <Kpi label="Aprovação no cargo" value={`${approval}%`} hint={genderize(approvalLabel(approval), genderOf(person))} tone={approval >= 55 ? "up" : approval < 40 ? "down" : undefined} />}
         {!isMe && <Kpi label="Sua relação" value={rel ? Math.round(rel.score) : "—"} hint={rel ? `${rel.interactions} conversa(s)` : "vocês ainda não conversaram"} tone={rel ? (rel.score >= 0 ? "up" : "down") : undefined} />}
       </div>
 
@@ -118,15 +125,49 @@ export default async function Page({ params }: { params: Promise<{ ano: string; 
               <p className="muted small">Nenhum mandato registrado.</p>
             )}
           </Panel>
-          <Panel title={real ? "Posição estimada (pelo partido)" : "Posições"} icon="sliders">
+          <Panel title={cmp ? (real ? "Posição estimada (pelo partido), comparada à sua" : "Posições, comparadas às suas") : "Suas posições"} icon="sliders">
+            {cmp && (
+              <div className="posx">
+                <div className="posx__num">
+                  <b className="mono">{cmp.match}%</b>
+                  <span className="small">de concordância com você</span>
+                </div>
+                <p>
+                  {cmp.near.length > 0 && cmp.match < 97 && (
+                    <>
+                      Mais perto em <b>{themes(cmp.near)}</b>.{" "}
+                    </>
+                  )}
+                  {cmp.far.length > 0 ? (
+                    <>
+                      Mais longe em <b>{themes(cmp.far)}</b>.
+                    </>
+                  ) : (
+                    cmp.match >= 97 ? "Vocês pensam praticamente igual em todos os temas." : "Nenhum tema em que vocês estejam em lados opostos."
+                  )}
+                </p>
+                <div className="posx__key" aria-hidden="true">
+                  <span>
+                    <i /> {person.name.split(" ")[0]}
+                  </span>
+                  <span>
+                    <i className="is-you" /> você
+                  </span>
+                </div>
+              </div>
+            )}
             {AXES.map((ax) => (
               <div key={ax} className="axis">
                 <div className="axis__top">
                   <b>{AXIS_INFO[ax].label}</b>
-                  <span className="mono">{person.ideology[ax] > 0 ? `+${person.ideology[ax]}` : person.ideology[ax]}</span>
+                  <span className="mono">
+                    {signed(person.ideology[ax])}
+                    {cmp && <small> · você {signed(me.person.ideology[ax])}</small>}
+                  </span>
                 </div>
                 <div className="axis__bar">
                   <i />
+                  {cmp && <em className="is-you" style={{ left: `${(me.person.ideology[ax] + 100) / 2}%` }} />}
                   <em style={{ left: `${(person.ideology[ax] + 100) / 2}%` }} />
                 </div>
                 <div className="axis__ends">
@@ -136,11 +177,39 @@ export default async function Page({ params }: { params: Promise<{ ano: string; 
               </div>
             ))}
           </Panel>
+          {(bills.length > 0 || pledges.length > 0) && (
+            <Panel title="O que propõe" icon="file">
+              <ul className="plist">
+                {pledges.map((x, i) => {
+                  const mine = me.person.ideology[x.axis as Axis];
+                  return (
+                    <li key={`c${i}`}>
+                      <b>{x.title}</b>
+                      <small>
+                        proposta de campanha · {AXIS_INFO[x.axis as Axis]?.label.toLowerCase() ?? "geral"}
+                        {!isMe && Math.abs(mine) >= 10 && Math.abs(x.value) >= 10 ? (Math.sign(mine) === Math.sign(x.value) ? " · na sua direção" : " · na direção contrária à sua") : ""}
+                      </small>
+                    </li>
+                  );
+                })}
+                {bills.map((b) => (
+                  <li key={b.id}>
+                    <b>{b.title}</b>
+                    <small>
+                      projeto · {b.status === "TRAMITANDO" ? `votação em ${fmtDate(b.vote_on)}` : b.status === "APROVADO" ? "aprovado" : "rejeitado"}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
         </div>
       </div>
     </>
   );
 }
+
+const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : "0");
 
 function DossierPanel({ year, person, findings, level }: { year: number; person: PersonRow; findings: Finding[]; level: number }) {
   const proof = findings.filter((f) => f.verified && f.act_id).length;

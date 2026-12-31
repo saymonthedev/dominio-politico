@@ -62,7 +62,8 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   const shareBase = code ? careerShare(state, meShare, year) : null;
   const sp = code && shareBase ? sharePack(code, shareBase.card, shareBase.text) : null;
   const share = sp ? { link: sp.link, text: sp.text, story: sp.story } : null;
-  const actions = actionsFor(state, me.person.id, ["BASE", "PARTIDO"]);
+  // a eleição nas cidades fica na tela Eleições, e a pesquisa de cenário, na Campanha
+  const actions = actionsFor(state, me.person.id, ["BASE", "PARTIDO"]).filter((a) => !["acompanhar_cidade", "pesquisa_cenario"].includes(a.id) && (a.id !== "palanque" || !a.reason));
   const lifeActions = actionsFor(state, me.person.id, ["VIDA"]);
   const commandActions = actionsFor(state, me.person.id, ["COMANDO"]);
   const post = partyPostOf(state, state.t.persons.get(me.person.id) ?? me.person, me.state);

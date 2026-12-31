@@ -1,6 +1,7 @@
 import { Ctx, explainShift, geoName, mainRival, OFFICES, PERSONA_LABEL, projectList, segmentStandings, type CandidacyRow, type DebateRow, type ElectionRow, type PollRow, genderOf, officeTitle } from "@dp/engine";
 import { CampaignMoney, Electorate, Momentum, Promises, ScoreBoard, type WarRoomProps } from "@/components/game/WarRoom";
 import { Nominata } from "@/components/game/Nominata";
+import { ScenarioPolls } from "@/components/game/ScenarioPolls";
 import { ActionPanel } from "@/components/ActionPanel";
 import { Empty, GameHeader, Kpi, MeterRow, Panel, Pill } from "@/components/game/Page";
 import { Icon } from "@/components/Icon";
@@ -52,7 +53,12 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   const campaignActions = allCampaign.filter((a) => !a.id.startsWith("pre_"));
   // pré-campanha: só enquanto a convenção não decide
   const preCampaign = current?.status === "PRE" ? allCampaign.filter((a) => a.id.startsWith("pre_")) : [];
-  const pre = actionsFor(state, me.person.id, ["PARTIDO"]).filter((a) => a.id === "pre_candidatura");
+  const partyActions = actionsFor(state, me.person.id, ["PARTIDO"]);
+  const pre = partyActions.filter((a) => a.id === "pre_candidatura");
+  // antes da candidatura: o nome do jogador testado para cada cargo
+  const running = current && (current.status === "HOMOLOGADA" || current.status === "SEGUNDO_TURNO") && election?.status !== "ENCERRADA";
+  const scenarioAction = running ? [] : partyActions.filter((a) => a.id === "pesquisa_cenario");
+  const scenarios = running ? [] : state.t.person_states.get(me.person.id)?.story?.cenarios ?? [];
   const c = current?.campaign;
   // mural: jogadores que doaram para esta campanha (a candidatura viva está na memória do motor)
   const supporters = [...((current && state.t.candidacies.get(current.id)?.campaign.supporters) ?? c?.supporters ?? [])].sort((a, b) => b.amount - a.amount);
@@ -164,6 +170,21 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
             reach: (me.state.reach?.[war.cand.geo === "BR" ? me.person.uf : war.cand.geo.length === 2 ? war.cand.geo : me.person.uf] ?? 0) * 100,
           }}
         />
+      )}
+
+      {(scenarioAction.length > 0 || scenarios.length > 0) && (
+        <div className="mb">
+          <Panel title="Pesquisas de cenário" icon="chart">
+            {scenarios.length > 0 ? (
+              <ScenarioPolls polls={scenarios} cities={cities} />
+            ) : (
+              <p className="muted small" style={{ marginTop: 0 }}>
+                Em dúvida entre prefeitura, governo e Senado? Encomende uma pesquisa com o seu nome em cada disputa e compare antes de lançar a pré-candidatura.
+              </p>
+            )}
+            <ActionPanel year={year} actions={scenarioAction} />
+          </Panel>
+        </div>
       )}
 
       <div className="ggrid ggrid--main">

@@ -1,4 +1,5 @@
 import { addDays, diffDays } from "../../calendar";
+import { genderOf, officeTitle } from "../../gender";
 import { OFFICES } from "../../ruleset";
 import { activeInjury, INJURIES } from "../../wellbeing";
 import type { StoryCtx } from "../context";
@@ -348,10 +349,10 @@ const volta_vida_civil: EventDef = {
   expires: 6,
   when: (c, d) => (!c.p.office_code && d ? d : null),
   render: (c, b) => {
-    const office = OFFICES[String(b.office) as keyof typeof OFFICES]?.name.toLowerCase() ?? "cargo";
+    const office = OFFICES[String(b.office) as keyof typeof OFFICES] ? officeTitle(b.office as keyof typeof OFFICES, genderOf(c.p)).toLowerCase() : null;
     return {
       title: "O mandato acabou",
-      text: `Fim do tempo como ${office}. O gabinete foi desmontado e o subsídio para de cair na conta. A licença do trabalho de ${c.professionLabel} acaba agora: o que você faz?`,
+      text: `${office ? `Fim do tempo como ${office}` : "Fim do mandato"}. O gabinete foi desmontado e o subsídio para de cair na conta. A licença do trabalho de ${c.professionLabel} acaba agora: o que você faz?`,
       choices: [
         { id: "voltar", label: `Voltar a trabalhar como ${c.professionLabel}`, hint: `Salário de ${brl(c.salary)}; menos tempo para a política`, tone: "safe" as const },
         { id: "meio", label: "Voltar em meio período", hint: "Metade do salário, metade do tempo", tone: "neutral" as const },

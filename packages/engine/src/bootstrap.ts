@@ -226,7 +226,7 @@ export function createInitialWorld(snap: Snapshot, opts: BootstrapOptions): { st
       externalRef: c.sq,
       sourceId,
       realPartyLabel: c.party,
-      filiationDate: "2025-04-01",
+      filiationDate: `${Y - 1}-04-01`,
       domicileSince: "2000-01-01",
       createdTick: 0,
       worldId: world.id,
@@ -357,7 +357,7 @@ export function createInitialWorld(snap: Snapshot, opts: BootstrapOptions): { st
         person_id: p.id,
         party_id: p.party_id,
         role: p.kind === "FICTIONAL_GENERATED" ? "DIRIGENTE" : "MEMBRO",
-        joined_on: state.t.person_states.get(p.id)?.filiation_date ?? "2025-04-01",
+        joined_on: state.t.person_states.get(p.id)?.filiation_date ?? `${Y - 1}-04-01`,
         left_on: null,
         status: "ATIVA",
       });

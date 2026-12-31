@@ -43,6 +43,8 @@ export interface FamilyState {
   last_child?: ISODate | null;
   /** último mês em que a cobrança por ausência foi avisada */
   warned?: string | null;
+  /** visual escolhido para cada familiar (código do avatar; só aparência) */
+  faces?: Record<string, string>;
   /** familiares lançados na política (cla.ts): membro da família → pessoa no mundo */
   politicos?: Record<string, string>;
   /** família de quem herdou o legado (cla.ts): substitui a sorteada (pais, cônjuge, filhos do titular) */
@@ -371,4 +373,4 @@ const fixGender: ActionDef = {
 };
 
 export const FAMILY_ACTIONS: ActionDef[] = [...outingActions, marry, haveChild, fixGender];
-export const FAMILY_ACTION_IDS = new Set(FAMILY_ACTIONS.map((a) => a.id).concat("dia_familia", "lancar_familiar", "passar_bastao"));
+export const FAMILY_ACTION_IDS = new Set(FAMILY_ACTIONS.map((a) => a.id).concat("dia_familia", "lancar_familiar", "campanha_familiar", "doar_campanha", "passar_bastao"));

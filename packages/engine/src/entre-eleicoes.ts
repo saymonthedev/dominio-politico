@@ -95,6 +95,17 @@ const CONFIANCA_HOUSE: Record<ConfiancaWhere, { office: string; house: (p: Perso
   CAMARA: { office: "DEP_FEDERAL", house: () => "Câmara dos Deputados" },
 };
 
+/** Postos sem voto e o que pagam (para a tabela de salários). */
+export const BETWEEN_PAY: Array<{ id: string; label: string; ref: number }> = [
+  { id: "conselho", label: "Conselheiro(a) tutelar", ref: CONSELHO_PAY },
+  { id: "assessor_municipal", label: "Cargo de confiança na Câmara Municipal", ref: CONFIANCA_PAY.CAMARA_MUNICIPAL },
+  { id: "assessor_estadual", label: "Cargo de confiança na Assembleia", ref: CONFIANCA_PAY.ASSEMBLEIA },
+  { id: "assessor_federal", label: "Cargo de confiança na Câmara dos Deputados", ref: CONFIANCA_PAY.CAMARA },
+  { id: "secretaria_municipal", label: "Secretário(a) municipal", ref: SECRETARIA_PAY.PREFEITO },
+  { id: "secretaria_estadual", label: "Secretário(a) estadual", ref: SECRETARIA_PAY.GOVERNADOR },
+  { id: "ministerio", label: "Ministro(a)", ref: SECRETARIA_PAY.PRESIDENTE },
+];
+
 export function conselhoServing(c: ConselhoState | null | undefined, date: ISODate): c is ConselhoState & { from: ISODate; until: ISODate } {
   return !!c && c.status === "ELEITO" && !!c.from && !!c.until && c.from <= date && date <= c.until;
 }

@@ -1,4 +1,4 @@
-import { OFFICES, type PersonRow, type RelationshipRow, genderOf, personWord, officeTitle } from "@dp/engine";
+import { AXIS_INFO, comparePositions, type PersonRow, type RelationshipRow, genderOf, personWord, officeTitle } from "@dp/engine";
 import { Empty, GameHeader, Kpi, Panel, Pill } from "@/components/game/Page";
 import { QuickAction } from "@/components/game/QuickAction";
 import { PersonAvatar } from "@/components/PersonAvatar";
@@ -42,6 +42,14 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
       return sameB - sameA || (a.uf === me.person.uf ? 0 : 1) - (b.uf === me.person.uf ? 0 : 1) || b.reputation - a.reputation;
     })
     .slice(0, 9);
+  // quem pensa como você (e quem pensa o contrário): jogadores, quem tem mandato na sua UF e lideranças nacionais
+  const compared = [...state.t.persons.values()]
+    .filter((p) => p.status === "ACTIVE" && p.id !== me.person.id && (p.kind === "PLAYER" || p.tier <= 1 || (p.uf === me.person.uf && (p.office_code || p.tier <= 2))))
+    .map((p) => ({ p, c: comparePositions(me.person.ideology, p.ideology) }))
+    .sort((a, b) => b.c.match - a.c.match || b.p.reputation - a.p.reputation);
+  // jogadores aparecem sempre que houver: comparar com gente de verdade tem mais graça
+  const top = [...compared.filter((x) => x.p.kind === "PLAYER").slice(0, 2), ...compared.filter((x) => x.p.kind !== "PLAYER").slice(0, 5)].sort((a, b) => b.c.match - a.c.match).slice(0, 6);
+  const bottom = compared.length > 12 ? compared.slice(-6).reverse() : [];
   const allies = rels.filter((r) => r.score >= 15).length;
   const foes = rels.filter((r) => r.score <= -15).length;
 
@@ -137,6 +145,48 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
           </p>
         </Panel>
       </div>
+
+      <Panel title="Quem pensa como você" icon="sliders" className="mt" aside={<span className="muted small">pelas posições políticas</span>}>
+        <div className="think">
+          {(
+            [
+              ["Mais parecidos", top],
+              ["Mais diferentes", bottom],
+            ] as const
+          ).map(([title, list]) =>
+            list.length ? (
+              <section key={title}>
+                <h3>{title}</h3>
+                <ul>
+                  {list.map(({ p, c }) => {
+                    const party = p.party_id ? pm[p.party_id] : undefined;
+                    const axis = title === "Mais parecidos" ? c.near[0] : c.far[0];
+                    return (
+                      <li key={p.id}>
+                        <a href={`/jogo/${year}/pessoa/${p.id}`}>
+                          <PersonAvatar name={p.name} color={party?.color} photo={photoOf(p)} avatar={avatarOf(state, p)} size={34} />
+                          <span>
+                            {p.name}
+                            <small>
+                              {p.kind === "PLAYER" ? "jogador(a) · " : ""}
+                              {party?.acronym ?? "sem partido"}
+                              {axis ? ` · ${title === "Mais parecidos" ? "de acordo" : "longe"} em ${AXIS_INFO[axis].label.toLowerCase()}` : ""}
+                            </small>
+                          </span>
+                          <b className="mono">{c.match}%</b>
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null,
+          )}
+        </div>
+        <p className="muted small mt" style={{ marginBottom: 0 }}>
+          Abra a página de alguém para comparar tema por tema: economia, costumes, segurança e os outros. Suas posições mudam com o que você propõe e vota.
+        </p>
+      </Panel>
     </>
   );
 }

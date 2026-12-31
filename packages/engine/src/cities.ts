@@ -11,7 +11,7 @@ import { resolveAcronym } from "./parties";
 import { inaugurationDate } from "./ruleset";
 import { rngFor } from "./rng";
 import type { Ctx, WorldState } from "./state";
-import type { ElectionRow, PartyRow } from "./types";
+import type { ElectionRow, MandateRow, PartyRow } from "./types";
 
 export interface CityMayor {
   name: string;
@@ -138,12 +138,28 @@ function simulateElection(seed: string, e: ElectionRow, city: CityBase, prev: Ci
   return { mayor, council: dhondt(noisy, totalSeats) };
 }
 
+/** Mandatos de prefeito em curso e já eleitos, por cidade (quem lê muitas cidades monta uma vez só). */
+export function mayorMandates(s: Pick<WorldState, "t" | "world">, only?: string): Map<string, { now?: MandateRow; next?: MandateRow }> {
+  const out = new Map<string, { now?: MandateRow; next?: MandateRow }>();
+  for (const m of s.t.mandates.values()) {
+    // mandato vencido que ainda não foi encerrado não conta
+    if (m.office_code !== "PREFEITO" || !(m.status === "FUTURO" || (m.status === "ATIVO" && m.end_on >= s.world.game_date))) continue;
+    const id = canonicalGeo(m.geo);
+    if (only && id !== only) continue;
+    const row = out.get(id) ?? {};
+    if (m.status === "ATIVO") row.now = m;
+    else row.next = m;
+    out.set(id, row);
+  }
+  return out;
+}
+
 /**
  * Situação atual de uma cidade: dados reais de partida mais as eleições
  * municipais já realizadas no mundo (disputas reais nas cidades ativas,
  * resultado calculado nas demais).
  */
-export function cityNow(s: WorldState, id: string, opts: { parties?: Map<string, PartyRow>; resolve?: (acr: string) => PartyRow | null } = {}): CityNow | null {
+export function cityNow(s: WorldState, id: string, opts: { parties?: Map<string, PartyRow>; resolve?: (acr: string) => PartyRow | null; mayors?: ReturnType<typeof mayorMandates> } = {}): CityNow | null {
   const base = s.cities?.get(id);
   if (!base) return null;
   const parties = opts.parties ?? s.t.parties;
@@ -188,10 +204,24 @@ export function cityNow(s: WorldState, id: string, opts: { parties?: Map<string,
       };
     } else if (!mayorRace) {
       next = simulateElection(s.world.seed, e, base, state, e.summary.cityTerritory as TerritorySnapshot, start);
+      // a cidade teve disputa completa, que já saiu da memória: a câmara eleita ficou guardada na eleição
+      const seats = (e.summary.pendingSeats as Record<string, Record<string, number>> | undefined)?.[`VEREADOR:${id}`];
+      if (seats && Object.keys(seats).length) next = { ...next, council: new Map(Object.entries(seats)) };
     } else continue; // disputa em andamento
     if (inaugurated) state = next;
     else elect = next.mayor;
   }
+
+  // quem tem o mandato (ou já venceu e espera a posse) vale mais do que qualquer conta: depois que a
+  // disputa saía da memória, o mapa mostrava um prefeito calculado, e não quem venceu a eleição
+  const seat = (opts.mayors ?? mayorMandates(s, id)).get(id);
+  const holder = (m: MandateRow | undefined): CityMayor | null => {
+    const p = m ? s.t.persons.get(m.person_id) : undefined;
+    return m && p ? { name: p.name, partyId: p.party_id, partyLabel: "", personId: p.id, terms: 1, electedIn: Number(m.start_on.slice(0, 4)) - 1, simulated: false } : null;
+  };
+  const now = holder(seat?.now);
+  if (now) state = { ...state, mayor: state.mayor?.personId === now.personId ? { ...state.mayor, partyId: now.partyId, partyLabel: state.mayor.partyId === now.partyId ? state.mayor.partyLabel : "" } : now };
+  elect = holder(seat?.next) ?? elect;
 
   const label = (key: string) => (key.startsWith("?") ? key.slice(1) : parties.get(key)?.acronym ?? key);
   if (state.mayor && !state.mayor.partyLabel && state.mayor.partyId) state.mayor.partyLabel = label(state.mayor.partyId);

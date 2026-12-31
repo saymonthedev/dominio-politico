@@ -1,3 +1,4 @@
+import { publicApproval } from "./approval";
 import { genderOf, officeTitle } from "./gender";
 import { addDays, ageAt, diffDays, formatDatePt, year, type ISODate } from "./calendar";
 import { fatigueOf } from "./wellbeing";
@@ -7,6 +8,7 @@ import { ideologyAffinity } from "./ideology";
 import { isReal } from "./news/policy";
 import { POLL_INSTITUTES } from "./news/outlets";
 import { namesInUse, spawnProceduralCadre } from "./npc";
+import { followingParties } from "./palanque";
 import { isPlayerLed } from "./partyfounding";
 import { backedBy, directoryPick, slatePicks } from "./chapa";
 import { rngFor, Rng } from "./rng";
@@ -17,6 +19,7 @@ import { ufShares, type Contender } from "./support";
 import type { CampaignState, CandidacyRow, CandidateResult, DebateRow, ElectionRow, MandateRow, PartyListResult, PartyRow, PersonRow, RaceRow, VoterSegmentRow } from "./types";
 import { ballotNumber } from "./ticket";
 import { type StoredSuplente, suplenteName, suplentesShown } from "./vacancies";
+import { snapshotBases } from "./votacao";
 import { reflexBlock } from "./kin";
 
 export const emptyCampaign = (): CampaignState => ({
@@ -39,7 +42,7 @@ export function ufOfGeo(geo: string): string {
   return isMunicipality(g) ? ufOfMunicipality(g) : g;
 }
 
-function raceElectorate(ctx: Ctx, geo: string): number {
+export function raceElectorate(ctx: Ctx, geo: string): number {
   if (geo === "BR") return UFS.reduce((s, u) => s + u.electorate, 0);
   const g = canonicalGeo(geo);
   if (isMunicipality(g)) {
@@ -130,6 +133,23 @@ export function consecutiveTerms(ctx: Ctx, personId: string, office: OfficeCode,
   return chain;
 }
 
+/**
+ * Os mundos históricos criados até 31/12/2026 nasceram com todo político real filiado nesta data, no
+ * futuro deles: ninguém real cumpria o prazo de filiação, e as eleições de 2004 a 2024 só tinham
+ * adversários inventados. Nesses mundos a data não vale (bootstrap.ts já usa o ano de partida).
+ */
+const OLD_FILIATION = "2025-04-01";
+
+/**
+ * Pode sair candidato(a) à Presidência pela convenção: nome conhecido no país. Quem o jogo criou para a
+ * disputa de uma cidade só entra depois de governar uma capital ou de ter mandato estadual ou federal.
+ */
+export function nationalName(p: PersonRow): boolean {
+  if (p.tier > 2) return false;
+  if (p.kind !== "FICTIONAL_GENERATED" || !p.municipality) return true;
+  return p.office_code === "PREFEITO" ? !!p.office_geo && isCapital(p.office_geo) : !!p.office_code && OFFICES[p.office_code].rank >= OFFICES.DEP_FEDERAL.rank;
+}
+
 export function checkEligibility(ctx: Ctx, person: PersonRow, office: OfficeCode, geo: string, e: ElectionRow): Eligibility {
   const reasons: string[] = [];
   const rule = OFFICES[office];
@@ -140,7 +160,7 @@ export function checkEligibility(ctx: Ctx, person: PersonRow, office: OfficeCode
   if (age < rule.minAge) reasons.push(`Idade mínima para ${rule.name}: ${rule.minAge} anos.`);
   if (person.status !== "ACTIVE") reasons.push("Pessoa fora da vida pública.");
   if (!person.party_id) reasons.push("É preciso estar filiado(a) a um partido.");
-  if (st?.filiation_date && st.filiation_date > e.calendar.filiationDeadline)
+  if (st?.filiation_date && st.filiation_date > e.calendar.filiationDeadline && !(st.filiation_date === OLD_FILIATION && ctx.date < OLD_FILIATION))
     reasons.push(`Filiação precisa ter ocorrido até ${formatDatePt(e.calendar.filiationDeadline)} (${era.filiationMonths} meses antes).`);
   if (st && !st.filiation_date && person.party_id === null) reasons.push("Sem filiação partidária.");
   if (st && st.domicile_since > addDays(e.first_round, -era.domicileMonths * 30)) reasons.push(`Domicílio eleitoral exigido há ${era.domicileMonths} meses.`);
@@ -198,7 +218,8 @@ export function contenderFor(ctx: Ctx, c: CandidacyRow, uf: string): Contender {
     scandal: (st?.scandal ?? 0) + c.campaign.rumor_damage,
     noise: latentNoise(ctx, c.id, uf),
     seg: c.campaign.seg,
-    approval: officeIncumbent && p.kind === "PLAYER" ? st?.story?.approval ?? null : null,
+    // o presidente é julgado pela avaliação do governo, que já entra na conta de quem é da base
+    approval: !officeIncumbent ? null : p.kind === "PLAYER" ? st?.story?.approval ?? null : p.office_code === "PRESIDENTE" ? null : publicApproval(ctx.s, p, ctx.date),
   };
 }
 
@@ -237,7 +258,7 @@ export function playerListStrength(ctx: Ctx, race: RaceRow, c: CandidacyRow, noi
   );
 }
 
-function segmentsOf(ctx: Ctx, uf: string): VoterSegmentRow[] {
+export function segmentsOf(ctx: Ctx, uf: string): VoterSegmentRow[] {
   return [...ctx.t.voter_segments.values()].filter((s) => s.uf === uf);
 }
 
@@ -305,12 +326,17 @@ const MAJ_CANDIDATES: Partial<Record<OfficeCode, [number, number]>> = {
   PREFEITO: [3, 6],
 };
 
-/** Convenções: partidos escolhem candidatos; o jogador disputa a indicação interna. */
-export function runConventions(ctx: Ctx, e: ElectionRow): void {
-  const races = [...ctx.t.races.values()].filter((r) => r.election_id === e.id);
+/**
+ * Convenções: partidos escolhem candidatos; o jogador disputa a indicação interna. `only`: só estas
+ * disputas (a cidade que alguém passou a acompanhar depois das convenções, palanque.ts), sem mexer
+ * em quem já é candidato em outra.
+ */
+export function runConventions(ctx: Ctx, e: ElectionRow, only?: ReadonlySet<string>): void {
+  const races = [...ctx.t.races.values()].filter((r) => r.election_id === e.id && (!only || only.has(r.id)));
   const taken = new Set<string>();
+  if (only) for (const c of ctx.t.candidacies.values()) if (c.election_id === e.id && (c.status === "HOMOLOGADA" || c.status === "PRE") && !only.has(c.race_id)) taken.add(c.person_id);
   // Jogadores com pré-candidatura registrada
-  const pre = [...ctx.t.candidacies.values()].filter((c) => c.election_id === e.id && c.status === "PRE");
+  const pre = [...ctx.t.candidacies.values()].filter((c) => c.election_id === e.id && c.status === "PRE" && (!only || only.has(c.race_id)));
   const preByRace = new Map<string, CandidacyRow[]>();
   for (const c of pre) preByRace.set(c.race_id, [...(preByRace.get(c.race_id) ?? []), c]);
 
@@ -379,6 +405,11 @@ export function runConventions(ctx: Ctx, e: ElectionRow): void {
       const party = ctx.t.parties.get(c.party_id);
       if (party && !running.includes(party)) running.push(party);
     }
+    // o partido de quem tem o estado e acompanha a cidade também lança candidato (palanque.ts)
+    for (const id of followingParties(ctx, race)) {
+      const party = ctx.t.parties.get(id);
+      if (party && party.status === "ATIVO" && !running.includes(party) && !isPlayerLed(ctx, party)) running.push(party);
+    }
     // e o partido em que a presidência do diretório fechou um nome para esta disputa
     for (const x of picks) {
       const party = x.office === race.office_code && x.geo === race.geo ? ctx.t.parties.get(x.party) : undefined;
@@ -402,7 +433,7 @@ export function runConventions(ctx: Ctx, e: ElectionRow): void {
           !taken.has(p.id) &&
           (reserved.get(p.id) ?? race.id) === race.id &&
           !(busy.get(p.id) ?? []).some((m) => OFFICES[m.office_code].rank >= rule.rank && m.end_on > posse) &&
-          (race.geo === "BR" ? p.tier <= 2 || weightOf(p.id) > 0 : localRace ? canonicalGeo(p.municipality) === race.geo : p.uf === uf) &&
+          (race.geo === "BR" ? nationalName(p) || weightOf(p.id) > 0 : localRace ? canonicalGeo(p.municipality) === race.geo : p.uf === uf) &&
           checkEligibility(ctx, p, race.office_code, race.geo, e).ok,
       );
       // o presidente do diretório (jogador) pode ter indicado um nome: a convenção segue se ele tiver apoio
@@ -861,6 +892,7 @@ export function runFirstRound(ctx: Ctx, e: ElectionRow): void {
   let anyRunoff = false;
   // força estadual dos partidos no dia: base do resultado nas cidades sem disputa ativa
   if (e.kind === "MUNICIPAL") e.summary = { ...e.summary, cityTerritory: snapshotTerritory(ctx.t.parties.values()) };
+  snapshotBases(ctx, e);
   for (const race of [...ctx.t.races.values()].filter((r) => r.election_id === e.id)) {
     if (OFFICES[race.office_code].system === "PROPORCIONAL") {
       runProportional(ctx, e, race);

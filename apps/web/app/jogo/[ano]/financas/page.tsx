@@ -1,11 +1,12 @@
-import { Ctx, loansOf, monthlyStatement, netWorth, worldPriceLevel, type FinanceRow, type LedgerItem } from "@dp/engine";
+import { Ctx, genderOf, geoName, LAUNDER_AMOUNTS, LAUNDER_NET, loansOf, monthlyStatement, netWorth, officeTitle, personWord, salaryTable, scaledAmount, worldPriceLevel, type FinanceRow, type LedgerItem } from "@dp/engine";
 import { ActionPanel } from "@/components/ActionPanel";
+import { QuickAction } from "@/components/game/QuickAction";
 import { Empty, GameHeader, Kpi, Panel, Pill } from "@/components/game/Page";
-import { Icon } from "@/components/Icon";
 import { Sparkline } from "@/components/ui";
 import { actionsFor } from "@/lib/actions-view";
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { getSession, playerState, requireMe } from "@/lib/game";
+import { citiesFor } from "@/lib/sim";
 import { Term } from "@/components/Term";
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -60,15 +61,19 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   const year = Number((await params).ano);
   const me = await requireMe(year);
   const { sb } = await getSession();
-  const [state, txQ] = await Promise.all([
+  const [state, cities, txQ] = await Promise.all([
     playerState(year),
+    citiesFor(year),
     sb.from("finance_transactions").select("*").eq("world_id", me.worldId).eq("person_id", me.person.id).order("game_date", { ascending: false }).limit(240),
   ]);
   // dados do personagem direto do banco (o estado do mundo em cache pode estar alguns segundos atrás)
   const person = me.person;
   const st = me.state;
   const txs = (txQ.data ?? []) as FinanceRow[];
-  const preview = monthlyStatement(new Ctx(state, "view"), person, st);
+  const view = new Ctx(state, "view");
+  const preview = monthlyStatement(view, person, st);
+  const salaries = salaryTable(view, person, st);
+  const g = genderOf(person);
   const ledger = st.ledger ?? { month: null, items: [], net: 0 };
   // patrimônio: dinheiro + bens − dívidas no banco − saldo dos financiamentos (casa e carro)
   const worth = netWorth(st);
@@ -80,6 +85,11 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   const series = months.map((m) => byMonth.get(m) ?? 0);
   const actions = actionsFor(state, me.person.id, ["FINANCAS"]);
   const pl = worldPriceLevel(state.world);
+  // resgate do dinheiro não declarado: as quantias da ação que cabem no que há, e tudo de uma vez
+  const dirty = Math.floor(st.dirty_money);
+  const launder = [...LAUNDER_AMOUNTS.map((v) => scaledAmount(view, v)).filter((v) => v < dirty).map((v) => ({ key: String(v), amount: v, all: false })), ...(dirty > 0 ? [{ key: "tudo", amount: dirty, all: true }] : [])];
+  const launderAction = dirty > 0 ? actionsFor(state, me.person.id, ["ESQUEMA"]).find((a) => a.id === "lavar_dinheiro") : undefined;
+  const riskOf = (v: number) => (v > 800_000 * pl ? "risco alto: o Coaf vigia movimentações desse tamanho" : v > 200_000 * pl ? "risco médio" : "risco menor, mas cada resgate repetido aumenta o rastro");
 
   return (
     <>
@@ -102,14 +112,34 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
         <Kpi icon="trending" label="Resultado do último mês" value={`${ledger.net >= 0 ? "+" : "−"} ${fmtMoney(Math.abs(ledger.net))}`} hint={ledger.month ? monthLabel(ledger.month) : "ainda sem fechamento"} tone={ledger.net >= 0 ? "up" : "down"} />
       </div>
 
-      {st.dirty_money > 0 && (
-        <div className="hint-band hint-band--danger">
-          <Icon name="alert" size={18} />
-          <span>
-            Você tem <b>{fmtMoney(st.dirty_money)}</b> em dinheiro não declarado. Ele não aparece no saldo nem na declaração de bens; gastar ou lavar esse
-            dinheiro chama a atenção do <Term k="Coaf">Coaf</Term> e da Receita. Veja em <a href={`/jogo/${year}/esquemas`}>Esquemas</a>.
-          </span>
-        </div>
+      {dirty > 0 && (
+        <Panel title="Dinheiro não declarado" icon="alert" tone="alert" className="mb" href={`/jogo/${year}/esquemas`} hrefLabel="Esquemas">
+          <div className="dirty">
+            <div className="dirty__sum">
+              <b className="mono">{fmtMoney(dirty)}</b>
+              <span className="small">
+                por fora: não aparece no saldo nem na declaração de bens. Resgatando tudo, <b>{fmtMoney(Math.round(dirty * LAUNDER_NET))}</b> entram na conta e{" "}
+                {fmtMoney(dirty - Math.round(dirty * LAUNDER_NET))} ficam no caminho.
+              </span>
+            </div>
+            <ul className="dirty__opts">
+              {launder.map((o) => (
+                <li key={o.key}>
+                  <span>
+                    <b>{o.all ? `Tudo (${fmtMoney(o.amount)})` : fmtMoney(o.amount)}</b>: entram {fmtMoney(Math.round(o.amount * LAUNDER_NET))}
+                    <small>{riskOf(o.amount)}</small>
+                  </span>
+                  {!launderAction?.reason && <QuickAction year={year} action="lavar_dinheiro" params={{ amount: o.key }} label="Resgatar" tone="danger" icon="coins" />}
+                </li>
+              ))}
+            </ul>
+            <p className="muted small" style={{ margin: 0 }}>
+              {launderAction?.reason ? `Agora não dá: ${launderAction.reason} ` : ""}
+              Resgatar é lavagem de dinheiro, crime no jogo e na vida real: cada operação custa {launderAction?.energy ?? 15} de energia, deixa rastro e chama a atenção do <Term k="Coaf">Coaf</Term> e da
+              Receita. Se for descoberto, vira investigação.
+            </p>
+          </div>
+        </Panel>
       )}
 
       <div className="ggrid ggrid--main">
@@ -162,6 +192,33 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
             ) : (
               <Empty icon="newspaper" title="Nenhum lançamento ainda" />
             )}
+          </Panel>
+
+          <Panel title="Quanto ganha cada cargo" icon="briefcase" aside={<span className="muted small">por mês, hoje</span>}>
+            <table className="salt">
+              <thead>
+                <tr>
+                  <th scope="col">Cargo</th>
+                  <th scope="col">Bruto</th>
+                  <th scope="col">Líquido</th>
+                </tr>
+              </thead>
+              <tbody>
+                {salaries.map((r) => (
+                  <tr key={r.id} className={r.mine ? "is-me" : ""}>
+                    <td>
+                      {r.office ? officeTitle(r.office, g) : personWord(r.label, g)}
+                      {r.geo ? <small>{geoName(r.geo, { cities })}</small> : r.mine ? <small>seu posto hoje</small> : null}
+                    </td>
+                    <td className="mono">{fmtMoney(r.gross)}</td>
+                    <td className="mono">{fmtMoney(r.net)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="muted small mt" style={{ marginBottom: 0 }}>
+              Valores de {fmtDate(state.world.game_date)}, para a sua cidade e o seu estado. O líquido é depois do Imposto de Renda; quem tem mandato ainda paga a contribuição ao partido.
+            </p>
           </Panel>
         </div>
 

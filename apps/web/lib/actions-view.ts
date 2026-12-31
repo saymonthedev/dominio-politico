@@ -6,6 +6,7 @@ import {
   CRIMES,
   Ctx,
   currentElection,
+  donationCampaigns,
   enterPersonalDay,
   fundableCandidacies,
   geoName,
@@ -16,7 +17,6 @@ import {
   OFFICES,
   officesForElection,
   partyLedBy,
-  playerCampaigns,
   pendingIndications,
   POLICY_CATALOG,
   scaledAmount,
@@ -149,9 +149,10 @@ function actionViews(state: WorldState, personId: string, categories?: ActionCat
   const optionsFor = (actionId: string, type: string, def?: ActionOption[]): ActionOption[] | undefined => {
     switch (type) {
       case "player_campaign":
-        return playerCampaigns(ctx, personId).map((c) => {
+        // os parentes em campanha vêm primeiro, marcados: a doação para eles vale como a de qualquer candidatura
+        return donationCampaigns(ctx, me).map((c) => {
           const who = state.t.persons.get(c.person_id);
-          return { value: c.id, label: `${who?.name ?? "Jogador"} — ${OFFICES[c.office_code]?.name ?? c.office_code} · ${partyLabel(c.party_id)} · ${c.geo.length === 2 ? c.geo : who?.uf ?? ""}` };
+          return { value: c.id, label: `${who?.name ?? "Jogador"} — ${OFFICES[c.office_code]?.name ?? c.office_code} · ${partyLabel(c.party_id)} · ${c.geo.length === 2 ? c.geo : who?.uf ?? ""}${who?.kind !== "PLAYER" ? " · da sua família" : ""}` };
         });
       case "party":
         return [...state.t.parties.values()]

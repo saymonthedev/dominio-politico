@@ -9,6 +9,7 @@ import {
   type DetectionChannel,
   type IllicitKind,
 } from "./crimes";
+import { caseSource, noteScandal, type CrisisSource } from "./crise";
 import { worldPriceLevel } from "./finance";
 import { isReal } from "./news/policy";
 import { spawnProceduralCadre } from "./npc";
@@ -555,6 +556,7 @@ export function openInvestigation(ctx: Ctx, target: PersonRow | null, opts: Open
   if (target) {
     const tst = target.kind === "PLAYER" ? ctx.pstate(target.id) : undefined;
     if (tst) {
+      noteScandal(target, tst, ctx.date, 4, caseSource(inv), opts.reason);
       scheduleStory(tst, "investigacao_aberta", ctx.date, { inv: inv.id });
       ctx.save("person_states", tst);
     }
@@ -570,6 +572,9 @@ export function openInvestigation(ctx: Ctx, target: PersonRow | null, opts: Open
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+/** Primeira letra minúscula, para entrar no meio da frase (siglas ficam como estão). */
+const lower = (s: string) => (/^[A-ZÀ-Ý]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
 function officeShort(code: string): string {
   const m: Record<string, string> = {
@@ -613,7 +618,7 @@ function publishScandal(ctx: Ctx, inv: InvestigationRow, eventId: string): void 
   const texts: Record<InvestigationRow["stage"], { title: string; body: string }> = {
     DENUNCIA: {
       title: target ? `Denúncia aponta suspeita de ${what} envolvendo ${name}` : `Denúncia pede apuração de ${what} no ${party!.acronym}`,
-      body: `${capitalize(AUTHORITY_LABEL[inv.authority])} recebeu ${inv.channel && inv.channel !== "DENUNCIA" && inv.channel !== "CPI" ? `um ${CHANNEL_LABEL[inv.channel]}` : "uma denúncia"} que cita ${who}. A defesa nega irregularidades. O caso está em fase preliminar.`,
+      body: `${capitalize(AUTHORITY_LABEL[inv.authority])} ${inv.channel && inv.channel !== "DENUNCIA" && inv.channel !== "CPI" ? `abriu apuração a partir de ${CHANNEL_LABEL[inv.channel]}` : "recebeu uma denúncia"} que cita ${who}. A defesa nega irregularidades. O caso está em fase preliminar.`,
     },
     IMPRENSA: {
       title: target ? `Reportagem: ${hook}, em caso que envolve ${name}` : `Reportagem revela suspeitas nas contas do ${party!.acronym}`,
@@ -771,7 +776,7 @@ function judgeAppeal(ctx: Ctx, inv: InvestigationRow): void {
     st.jailed_until = null;
     if (st.sentence && s && st.sentence.years === s.years && st.sentence.ineligible_until === s.ineligible_until) st.sentence = null;
     if (s?.fine) st.money += s.fine;
-    st.scandal = Math.max(0, st.scandal - 15);
+    noteScandal(target, st, ctx.date, -15, "JUSTICA", "Absolvição em 2ª instância");
     ctx.save("person_states", st);
   }
   target.reputation = Math.min(100, Math.round(target.reputation + 6));
@@ -881,9 +886,14 @@ function progressInvestigation(ctx: Ctx, inv: InvestigationRow): void {
     target.reputation = Math.max(0, Math.min(100, Math.round(target.reputation - repHit)));
     ctx.save("persons", target);
   }
-  if (st) {
-    st.scandal = Math.min(100, Math.round(st.scandal + repHit * 1.2));
-    if (inv.outcome === "ABSOLVIDO" || inv.outcome === "ARQUIVADO") st.scandal = Math.max(0, st.scandal - 10);
+  if (st && target) {
+    const found = inv.evidences[inv.evidences.length - 1]?.description ?? "novos indícios";
+    const [source, cause]: [CrisisSource, string] =
+      inv.stage === "IMPRENSA" ? ["REPORTAGEM", `Reportagem sobre o caso: ${lower(found)}`]
+      : inv.stage === "INVESTIGACAO" ? [caseSource(inv) === "DELACAO" ? "DELACAO" : "INVESTIGACAO", `Operação ${operationName(inv)}: ${lower(found)}`]
+      : inv.stage === "PROCESSO" ? ["JUSTICA", "A Justiça aceitou a denúncia: você virou réu"]
+      : ["JUSTICA", inv.outcome === "CONDENADO" ? "Condenação na Justiça" : inv.outcome === "ABSOLVIDO" ? "Absolvição na Justiça" : "Caso arquivado por falta de provas"];
+    noteScandal(target, st, ctx.date, repHit * 1.2 - (inv.outcome === "ABSOLVIDO" || inv.outcome === "ARQUIVADO" ? 10 : 0), source, cause);
     ctx.save("person_states", st);
   }
   if (party) {

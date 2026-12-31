@@ -1,6 +1,8 @@
 import { diffDays } from "../calendar";
 import { contenderFor, playerListStrength, tallyMajoritarian, ufOfGeo } from "../elections";
 import { getUF } from "../geo";
+import { clanOf } from "../kin";
+import { isPlayerLed } from "../partyfounding";
 import { rngFor } from "../rng";
 import { OFFICES } from "../ruleset";
 import { SEGMENT_BY_KEY, SEGMENTS } from "../segments";
@@ -201,7 +203,8 @@ export function afterPolls(ctx: Ctx, races: RaceRow[]): void {
 export interface ListMember {
   id: string;
   name: string;
-  kind: "VOCE" | "JOGADOR" | "MANDATO";
+  /** você, outro jogador, alguém da sua família, nome indicado pelo partido ou quem tenta a reeleição */
+  kind: "VOCE" | "JOGADOR" | "FAMILIA" | "NOME" | "MANDATO";
   /** posição na lista inteira da legenda (contando os nomes sem destaque) */
   rank: number;
   votes: number;
@@ -227,7 +230,7 @@ export interface ListProjection {
   quotients: number;
   /** votos que faltam para a legenda completar mais um quociente */
   toNextQuotient: number;
-  /** a chapa (nominata), do mais votado ao menos: você, outros jogadores e quem tenta a reeleição */
+  /** a chapa (nominata), do mais votado ao menos: você, jogadores, família, nomes do partido e quem tenta a reeleição */
   list: ListMember[];
   /** demais nomes da chapa, sem destaque, somados */
   rest: { count: number; votes: number; in: number };
@@ -242,7 +245,9 @@ export function projectList(ctx: Ctx, cand: CandidacyRow): ListProjection | null
   const parties = [...ctx.t.parties.values()].filter((p) => p.status === "ATIVO" && (p.territory[uf] ?? 0) > 0.005);
   const playerCands = [...ctx.t.candidacies.values()].filter((c) => c.race_id === race.id && c.status === "HOMOLOGADA");
   const contenders: Contender[] = parties.map((p) => {
-    const boost = playerCands.filter((c) => c.party_id === p.id).reduce((s, c) => s + 0.05 + c.campaign.momentum * 0.1, 0);
+    // a mesma conta da apuração: nome fechado pela direção de um partido grande já faz parte da força dele
+    const own = isPlayerLed(ctx, p);
+    const boost = playerCands.filter((c) => c.party_id === p.id).reduce((s, c) => s + (c.is_player || own ? 0.05 : 0.012) + c.campaign.momentum * 0.1, 0);
     return {
       id: p.id,
       ideology: p.ideology,
@@ -262,17 +267,24 @@ export function projectList(ctx: Ctx, cand: CandidacyRow): ListProjection | null
   const partyVotes = valid * (res.shares.get(cand.party_id) ?? 0);
   const qe = valid / Math.max(1, race.seats);
   const partySeats = Math.max(0, Math.round(partyVotes / qe - 0.25));
-  // a chapa: você, os outros jogadores do partido na disputa e quem tenta a reeleição; o resto da
-  // lista são nomes sem destaque (como na apuração)
+  // a chapa: você, os outros jogadores, parentes e nomes do partido na disputa e quem tenta a
+  // reeleição; o resto da lista são nomes sem destaque (como na apuração)
   const mates = [...ctx.t.candidacies.values()].filter((c) => c.race_id === race.id && c.party_id === cand.party_id && c.id !== cand.id && (c.status === "PRE" || c.status === "HOMOLOGADA"));
   const mateIds = new Set(mates.map((c) => c.person_id));
   const incumbents = [...ctx.t.persons.values()].filter(
     (p) => p.party_id === cand.party_id && p.office_code === race.office_code && p.office_geo === race.geo && p.status === "ACTIVE" && p.id !== cand.person_id && !mateIds.has(p.id),
   );
+  const clan = clanOf(ctx, cand.person_id);
+  const kindOf = (c: CandidacyRow): ListMember["kind"] => {
+    if (c.is_player) return "JOGADOR";
+    if (clan && clanOf(ctx, c.person_id) === clan) return "FAMILIA";
+    const x = ctx.person(c.person_id);
+    return x?.office_code === race.office_code && x.office_geo === race.geo ? "MANDATO" : "NOME";
+  };
   type Entry = { id: string; name: string; kind: ListMember["kind"] | "OUTRO"; s: number };
   const entries: Entry[] = [
     { id: cand.person_id, name: ctx.person(cand.person_id)?.name ?? "Você", kind: "VOCE", s: playerListStrength(ctx, race, cand, 0) },
-    ...mates.map((c): Entry => ({ id: c.person_id, name: ctx.person(c.person_id)?.name ?? "?", kind: "JOGADOR", s: playerListStrength(ctx, race, c, 0) })),
+    ...mates.map((c): Entry => ({ id: c.person_id, name: ctx.person(c.person_id)?.name ?? "?", kind: kindOf(c), s: playerListStrength(ctx, race, c, 0) })),
     ...incumbents.map((p): Entry => ({ id: p.id, name: p.name, kind: "MANDATO", s: Math.exp(-0.2 + 2.2 * (ctx.pstate(p.id)?.reach[uf] ?? 0.2)) })),
   ];
   const listSize = Math.max(partySeats + 1, Math.min(race.seats + 1, Math.round(partySeats * 2.5 + 3)));

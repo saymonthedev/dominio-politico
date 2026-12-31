@@ -1,5 +1,5 @@
 import { addMonths, monthKey } from "./calendar";
-import { betweenJob } from "./entre-eleicoes";
+import { BETWEEN_PAY, betweenJob } from "./entre-eleicoes";
 import { familyCosts } from "./family";
 import { ensureHousing, housingCosts, housingMonthEnd } from "./housing";
 import { profession } from "./names";
@@ -126,6 +126,34 @@ export function subsidyFor(ctx: Ctx, office: OfficeCode, geo: string | null, dat
       return fed * 0.75 * share;
     }
   }
+}
+
+/** Uma linha da tabela de salários (sugestão do jogador Carlos guth 2.0). */
+export interface SalaryRow {
+  id: string;
+  /** cargo eletivo (para o nome no gênero de quem joga); null nos demais postos */
+  office: OfficeCode | null;
+  label: string;
+  /** onde: a cidade ou o estado do personagem */
+  geo: string | null;
+  gross: number;
+  /** depois do Imposto de Renda retido (antes da contribuição ao partido) */
+  net: number;
+  mine: boolean;
+}
+
+/** Quanto paga cada cargo hoje, na cidade e no estado do personagem. */
+export function salaryTable(ctx: Ctx, p: PersonRow, st: Pick<PersonStateRow, "story"> | null | undefined): SalaryRow[] {
+  const city = p.office_code === "PREFEITO" || p.office_code === "VEREADOR" ? p.office_geo ?? p.municipality : p.municipality;
+  const uf = p.office_code === "GOVERNADOR" || p.office_code === "DEP_ESTADUAL" ? p.office_geo ?? p.uf : p.uf;
+  const geoOf: Partial<Record<OfficeCode, string>> = { VEREADOR: city, PREFEITO: city, DEP_ESTADUAL: uf, GOVERNADOR: uf };
+  const level = worldPriceLevel(ctx.world);
+  const job = st ? betweenJob(st, ctx.date) : null;
+  const row = (id: string, office: OfficeCode | null, label: string, geo: string | null, gross: number, mine: boolean): SalaryRow => ({ id, office, label, geo, gross: Math.round(gross), net: Math.round(gross - incomeTax(gross, ctx.date)), mine });
+  return [
+    ...(Object.keys(OFFICES) as OfficeCode[]).map((o) => row(o, o, OFFICES[o].name, geoOf[o] ?? null, subsidyFor(ctx, o, geoOf[o] ?? null), p.office_code === o)),
+    ...BETWEEN_PAY.map((x) => row(x.id, null, x.label, null, x.ref * level, !p.office_code && job?.ref === x.ref)),
+  ].sort((a, b) => a.gross - b.gross);
 }
 
 type Bracket = [limit: number, rate: number, deduction: number];

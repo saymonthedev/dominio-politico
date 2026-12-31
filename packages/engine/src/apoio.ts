@@ -1,7 +1,8 @@
 import { addDays, formatDatePt } from "./calendar";
 import { isJailed } from "./crime";
 import { checkEligibility, emptyCampaign, ensureRace, geoName, ufOfGeo } from "./elections";
-import { canonicalGeo, isMunicipality } from "./geo";
+import { canonicalGeo, hasMunicipalElections, isMunicipality, ufOfMunicipality } from "./geo";
+import { partyPostOf } from "./partypost";
 import { relKey } from "./affiliation";
 import { OFFICES, type OfficeCode } from "./ruleset";
 import type { Ctx } from "./state";
@@ -20,8 +21,9 @@ import type { CandidacyRow, ElectionRow, Endorsement, PersonRow, PersonStateRow 
  */
 
 const LIVE = ["PRE", "HOMOLOGADA", "SEGUNDO_TURNO"];
-/** Apoios por jogador numa eleição. */
+/** Apoios por jogador numa eleição; quem tem um estado inteiro (ou o país) apoia mais gente. */
 export const MAX_ENDORSEMENTS = 6;
+const MAX_STAGE_ENDORSEMENTS = 12;
 /** Pedidos de apoio esperando resposta, no máximo. */
 const MAX_REQUESTS = 2;
 
@@ -35,9 +37,30 @@ function openFor(ctx: Ctx, c: CandidacyRow): ElectionRow | undefined {
   return decisive && ctx.date < decisive ? e : undefined;
 }
 
-/** A disputa é na região do jogador? (o país, o estado dele ou a cidade dele) */
-function inRegion(me: PersonRow, geo: string): boolean {
-  return geo === "BR" || geo === me.uf || (isMunicipality(geo) && canonicalGeo(geo) === canonicalGeo(me.municipality));
+/**
+ * Quem tem palanque além da própria cidade (sugestão do jogador Khyu Araújo): quem governa o estado ou
+ * o país, os senadores e deputados e quem preside o diretório estadual ou nacional do partido. Diz o
+ * território e quantas cidades a pessoa acompanha numa eleição municipal (palanque.ts).
+ */
+export function stageOf(ctx: Ctx, me: PersonRow): { geo: string; cities: number } | null {
+  const post = partyPostOf(ctx.s, me, ctx.pstate(me.id))?.level;
+  if (me.office_code === "PRESIDENTE" || post === "PRES_NACIONAL") return { geo: "BR", cities: 10 };
+  if (me.office_code === "GOVERNADOR" && me.office_geo) return { geo: me.office_geo, cities: 8 };
+  if (post === "PRES_ESTADUAL") return { geo: me.uf, cities: 8 };
+  if ((me.office_code === "SENADOR" || me.office_code === "DEP_FEDERAL" || me.office_code === "DEP_ESTADUAL") && me.office_geo) return { geo: me.office_geo, cities: 4 };
+  return null;
+}
+
+/** A cidade fica no território de quem tem palanque? (o Distrito Federal não elege prefeito) */
+export function onStage(stage: { geo: string } | null, city: string): boolean {
+  const uf = isMunicipality(city) ? ufOfMunicipality(city) : null;
+  return !!stage && !!uf && hasMunicipalElections(uf) && (stage.geo === "BR" || stage.geo === uf);
+}
+
+/** A disputa é na região do jogador? (o país, o estado dele, a cidade dele ou o território de quem governa) */
+function inRegion(me: PersonRow, geo: string, stage: { geo: string } | null): boolean {
+  if (geo === "BR" || geo === me.uf || stage?.geo === "BR") return true;
+  return isMunicipality(geo) && (canonicalGeo(geo) === canonicalGeo(me.municipality) || onStage(stage, geo));
 }
 
 /** Popularidade de quem apoia na região: nome conhecido, reputação e aprovação (com mandato). */
@@ -92,9 +115,11 @@ export function endorseTargets(ctx: Ctx, me: PersonRow): CandidacyRow[] {
     backedRaces.add(c.race_id);
     perElection.set(c.election_id, (perElection.get(c.election_id) ?? 0) + 1);
   }
+  const stage = stageOf(ctx, me);
+  const limit = stage ? MAX_STAGE_ENDORSEMENTS : MAX_ENDORSEMENTS;
   return [...ctx.t.candidacies.values()].filter((c) => {
     if (!LIVE.includes(c.status) || c.person_id === me.id || myRaces.has(c.race_id) || backedRaces.has(c.race_id)) return false;
-    if ((perElection.get(c.election_id) ?? 0) >= MAX_ENDORSEMENTS || !inRegion(me, c.geo) || !openFor(ctx, c)) return false;
+    if ((perElection.get(c.election_id) ?? 0) >= limit || !inRegion(me, c.geo, stage) || !openFor(ctx, c)) return false;
     const x = ctx.person(c.person_id);
     return !!x && x.status === "ACTIVE" && (x.kind === "PLAYER" || x.kind === "FICTIONAL_GENERATED");
   });

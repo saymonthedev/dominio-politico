@@ -77,7 +77,9 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
   const firstName = me.person.name.split(" ")[0];
   // convite de um governante fictício para uma pasta (sugestão do jogador Daniel Correa)
   const govInvite = me.state.story?.convite_secretaria && me.state.story.convite_secretaria.until >= myDate ? me.state.story.convite_secretaria : null;
-  const pendCount = todo.invites.length + todo.offers.length + todo.investigations + todo.partyRequests.length + (govInvite ? 1 : 0);
+  // exposição que já pesa no voto e no partido: a saída está em Escândalos
+  const inCrisis = me.state.scandal >= 20;
+  const pendCount = todo.invites.length + todo.offers.length + todo.investigations + todo.partyRequests.length + (govInvite ? 1 : 0) + (inCrisis ? 1 : 0);
   // com as travas de agora (dinheiro e energia mudam depois que o acontecimento chega)
   const g = genderOf(meNow);
   // entre eleições: Conselho Tutelar ou cargo de confiança
@@ -315,6 +317,17 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
                 </a>
               </div>
             )}
+            {inCrisis && (
+              <div className="pend pend--bad">
+                <div className="pend__text">
+                  <b>Escândalo: exposição em {Math.round(me.state.scandal)} de 100</b>
+                  <span>Veja o que pesou e as saídas: silêncio, entrevista, um aliado ou outra pauta.</span>
+                </div>
+                <a className="ui-btn ui-btn--ghost ui-btn--sm" href={`/jogo/${year}/escandalos`}>
+                  <span>Ver saídas</span>
+                </a>
+              </div>
+            )}
             {todo.partyRequests.map((r) => (
               <div key={r.id} className="pend">
                 <div className="pend__text">
@@ -340,7 +353,7 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
                 </a>
               </div>
             )}
-            {!todo.invites.length && !todo.requests.length && !todo.offers.length && !todo.investigations && !todo.partyRequests.length && !todo.founding && <p className="muted small">Nada esperando por você agora.</p>}
+            {!todo.invites.length && !todo.requests.length && !todo.offers.length && !todo.investigations && !inCrisis && !todo.partyRequests.length && !todo.founding && <p className="muted small">Nada esperando por você agora.</p>}
           </Panel>
 
           <Panel title="Agenda" icon="calendar" href={`/jogo/${year}/eleicoes`} hrefLabel="Calendário">

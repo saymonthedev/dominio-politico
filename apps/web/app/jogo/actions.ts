@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { dropUserPhotos } from "@/lib/suggestions";
 import { redirect } from "next/navigation";
-import { createCharacter, createHeir, genderize, genderOf, isGender, performAction, stageTitle, type ActionResult, type Gender, type WorldState } from "@dp/engine";
+import { createCharacter, createHeir, familyOf, familyStateOf, genderize, genderOf, isGender, performAction, stageTitle, type ActionResult, type Gender, type WorldState } from "@dp/engine";
 import { activePersonId, getSession, myActiveCharacters, myCharacters, myWorldId } from "@/lib/game";
 import { supabaseServer } from "@/lib/supabase/server";
 import { isAvatarCode } from "@/lib/avatar-code";
@@ -94,7 +94,7 @@ const DELTA_META: Array<{ key: string; label: string; money?: boolean; bad?: boo
   { key: "capital", label: "capital político", min: 0.1 },
   { key: "prestigio", label: "prestígio no partido", min: 0.1 },
   { key: "debate", label: "preparo p/ debate", min: 0.1 },
-  { key: "escandalo", label: "risco de escândalo", bad: true, min: 0.1 },
+  { key: "escandalo", label: "exposição a escândalo", bad: true, min: 0.1 },
   { key: "sujo", label: "dinheiro não declarado", money: true, bad: true, min: 1 },
   { key: "divida", label: "dívida", money: true, bad: true, min: 1 },
   { key: "cansaco", label: "cansaço", bad: true, min: 0.5 },
@@ -227,6 +227,41 @@ export async function saveAvatar(year: number, code: string, gender?: Gender | n
     return { ok: true, message: "Visual salvo." };
   } catch (e) {
     await logError("action", `avatar ${worldId}`, e);
+    return { ok: false, message: e instanceof Error ? e.message : "Não foi possível salvar o visual agora." };
+  }
+}
+
+/** Visual de alguém da família do personagem (só aparência). `code` null volta ao visual sorteado. */
+export async function saveFamilyAvatar(year: number, memberId: string, code: string | null): Promise<{ ok: boolean; message: string }> {
+  const { sb, user } = await getSession();
+  if (!user) return { ok: false, message: "Sessão expirada. Entre novamente." };
+  if (!isStartYear(year) || typeof memberId !== "string" || memberId.length > 80 || (code !== null && !isAvatarCode(code))) return { ok: false, message: "Visual inválido." };
+  const worldId = await myWorldId(year);
+  const pid = await activePersonId(worldId);
+  if (!pid) return { ok: false, message: "Você não tem personagem ativo neste mundo." };
+  try {
+    const { result } = await asPlayer(await tokenOf(sb), () =>
+      withWorld(worldId, (state, mk) => {
+        const st = state.t.person_states.get(pid);
+        const p = state.t.persons.get(pid);
+        if (!p || p.user_id !== user.id || !st?.story) return false;
+        const ctx = mk(pid);
+        // só quem é da família agora
+        if (!familyOf(ctx, p, st).some((m) => m.id === memberId)) return false;
+        const f = familyStateOf(st, p, ctx.date);
+        const faces = { ...(f.faces ?? {}) };
+        if (code === null) delete faces[memberId];
+        else faces[memberId] = code;
+        f.faces = faces;
+        ctx.save("person_states", st);
+        return true;
+      }),
+    );
+    if (!result) return { ok: false, message: "Não foi possível salvar o visual agora." };
+    revalidatePath(`/jogo/${year}`, "layout");
+    return { ok: true, message: "Visual salvo." };
+  } catch (e) {
+    await logError("action", `avatar-familia ${worldId}`, e);
     return { ok: false, message: e instanceof Error ? e.message : "Não foi possível salvar o visual agora." };
   }
 }

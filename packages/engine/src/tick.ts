@@ -3,6 +3,7 @@ import { monthlyFamily } from "./family";
 import { partyInvitations, processAffiliationRequests } from "./affiliation";
 import { addDays, day, diffDays, month, weekday } from "./calendar";
 import { dailyCrime, monthlyCrime } from "./crime";
+import { weeklyScandal } from "./crise";
 import { copomMeeting, isCopomDay, monthlyEconomy } from "./economy";
 import {
   createRaces,
@@ -30,6 +31,7 @@ import { dedupeNames, ensureState } from "./npc";
 import { electHousePresidents, isSuccessionDay, mendExecutive } from "./sucessao";
 import { fillVacancies } from "./vacancies";
 import { settleEndorsements, weeklySupportRequests } from "./apoio";
+import { relativesAfterConvention, relativesAfterVote, weeklyRelatives } from "./parentes";
 import { partySwitchWindow, weeklyAgenda, yearlyRenewal } from "./npclife";
 import { creditPartyFunds, returnUnusedFunds } from "./partycampaign";
 import { monthlyInternal } from "./apoio-interno";
@@ -83,6 +85,7 @@ function electionCalendarDay(ctx: Ctx, e: ElectionRow): void {
     settleSlate(ctx, e, picks);
     creditPartyFunds(ctx, e);
     afterConventions(ctx, e);
+    relativesAfterConvention(ctx, e);
   }
   if (d === cal.campaignStart && (e.status === "CONVENCOES" || e.status === "PRE_CAMPANHA")) {
     e.status = "CAMPANHA";
@@ -106,11 +109,13 @@ function electionCalendarDay(ctx: Ctx, e: ElectionRow): void {
     updateTerritoryFromResults(ctx, e);
     afterVote(ctx, e, 1);
     settleEndorsements(ctx, e);
+    relativesAfterVote(ctx, e, 1);
   }
   if (d === e.runoff && e.status === "SEGUNDO_TURNO") {
     runRunoff(ctx, e);
     afterVote(ctx, e, 2);
     settleEndorsements(ctx, e);
+    relativesAfterVote(ctx, e, 2);
   }
 }
 
@@ -264,6 +269,8 @@ export function advanceDay(ctx: Ctx): void {
     step("recrutamento de jogadores", d, () => playerPartyRecruitment(ctx));
     step("agenda da semana", d, () => weeklyAgenda(ctx));
     step("pedidos de apoio", d, () => weeklySupportRequests(ctx));
+    step("campanha dos parentes", d, () => weeklyRelatives(ctx));
+    step("exposição dos escândalos", d, () => weeklyScandal(ctx));
   }
   if (day(d) === 1) {
     step("economia do mês", d, () => monthlyEconomy(ctx));

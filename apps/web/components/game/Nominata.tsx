@@ -4,7 +4,7 @@ import { Kpi, Panel, Pill } from "./Page";
 const num = (v: number) => Math.round(v).toLocaleString("pt-BR");
 const dec = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-const KIND = { VOCE: { label: "você", tone: "gold" }, JOGADOR: { label: "jogador(a)", tone: "sim" }, MANDATO: { label: "tenta a reeleição", tone: "neutral" } } as const;
+const KIND = { VOCE: { label: "você", tone: "gold" }, JOGADOR: { label: "jogador(a)", tone: "sim" }, FAMILIA: { label: "sua família", tone: "ok" }, NOME: { label: "nome do partido", tone: "neutral" }, MANDATO: { label: "tenta a reeleição", tone: "neutral" } } as const;
 
 /**
  * A chapa do partido na disputa proporcional (sugestão do jogador João Vitor): a projeção de cada

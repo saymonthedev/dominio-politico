@@ -12,7 +12,7 @@ export const AXIS_INFO: Record<Axis, { label: string; neg: string; pos: string }
   economy: { label: "Economia", neg: "maior intervenção estatal", pos: "maior orientação a mercado" },
   social: { label: "Costumes", neg: "progressista", pos: "conservador" },
   security: { label: "Segurança", neg: "garantista", pos: "punitivista" },
-  institutions: { label: "Instituições", neg: "participativo/descentralizado", pos: "executivo/centralizador" },
+  institutions: { label: "Instituições", neg: "participativo, descentralizado", pos: "executivo, centralizador" },
   environment: { label: "Meio ambiente", neg: "desenvolvimentista", pos: "ambientalista" },
   federalism: { label: "Federalismo", neg: "centralizador", pos: "maior autonomia subnacional" },
 };
@@ -45,6 +45,29 @@ export function ideologyDistance(a: Ideology, b: Ideology, salience: Salience = 
 /** 1 = idêntico, 0 = oposto. */
 export function ideologyAffinity(a: Ideology, b: Ideology, salience: Salience = {}): number {
   return 1 - ideologyDistance(a, b, salience);
+}
+
+export interface PositionCompare {
+  /** 0–100: o quanto as duas posições coincidem */
+  match: number;
+  axes: Array<{ axis: Axis; a: number; b: number; gap: number }>;
+  /** os temas em que mais concordam e mais discordam */
+  near: Axis[];
+  far: Axis[];
+}
+
+/** Compara as posições de duas pessoas, eixo por eixo (sugestão do jogador Carlos guth 2.0). */
+export function comparePositions(a: Ideology, b: Ideology): PositionCompare {
+  const axes = AXES.map((axis) => ({ axis, a: a[axis], b: b[axis], gap: Math.abs(a[axis] - b[axis]) }));
+  const sorted = [...axes].sort((x, y) => x.gap - y.gap);
+  // a distância média de 0 a 200 vira concordância; 120 pontos de distância já são lados opostos
+  const mean = axes.reduce((s, x) => s + x.gap, 0) / axes.length;
+  return {
+    match: Math.round(Math.max(0, 100 - (mean / 120) * 100)),
+    axes,
+    near: sorted.filter((x) => x.gap <= 25).slice(0, 2).map((x) => x.axis),
+    far: sorted.filter((x) => x.gap >= 45).reverse().slice(0, 2).map((x) => x.axis),
+  };
 }
 
 export function blend(a: Ideology, b: Ideology, t: number): Ideology {

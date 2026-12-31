@@ -185,6 +185,14 @@ export interface StoryState {
   apoio_recusados?: string[];
   /** apoio dentro do partido de quem tem cargo na direção (apoio-interno.ts) */
   interno?: import("../apoio-interno").InternalSupport | null;
+  /** pesquisas de cenário encomendadas, da mais nova à mais antiga (cenarios.ts) */
+  cenarios?: import("../cenarios").ScenarioPoll[];
+  /** base política por cidade: emendas, obras e presença (votacao.ts) */
+  redutos?: Record<string, number>;
+  /** gestão de escândalos (crise.ts): o que mexeu na exposição, as versões dadas em entrevista e a pausa */
+  crise?: import("../crise").CrisisState | null;
+  /** cidades cuja eleição o jogador acompanha (palanque.ts): quem governa o estado entra na disputa delas */
+  cidades?: { e: string; ids: string[] } | null;
   /** clã político (cla.ts): o titular que começou a família na política e de quem este personagem herdou */
   cla?: { id: string; de?: string; nome_de?: string } | null;
   /**

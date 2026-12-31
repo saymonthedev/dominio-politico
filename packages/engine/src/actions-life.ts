@@ -1,3 +1,4 @@
+import { crisisAgendaOptions, crisisAllyOptions } from "./crise";
 import type { ActionDef, ActionResult } from "./actions";
 import { relKey } from "./affiliation";
 import { addDays, formatDatePt } from "./calendar";
@@ -40,6 +41,8 @@ import { ticketParamOptions } from "./ticket";
 import { patronOptions } from "./padrinho";
 import { endorseOptions, requestOptions, successorOptions } from "./apoio";
 import { familyCandidateOptions, heirOptions, relativeOfficeOptions } from "./cla";
+import { followOptions, rallyOptions } from "./palanque";
+import { relativeCampaignOptions } from "./parentes";
 import { LAWYERS } from "./crime";
 
 /**
@@ -619,6 +622,10 @@ export function lifeParamOptions(ctx: Ctx, p: PersonRow, st: PersonStateRow, typ
   switch (type) {
     case "bairro":
       return bairroOptions(ctx, p);
+    case "crisis_ally":
+      return crisisAllyOptions(ctx, p, st);
+    case "crisis_agenda":
+      return crisisAgendaOptions(p, st, ctx);
     case "home_tier":
       return HOME_TIER_OPTIONS;
     case "family_added":
@@ -629,12 +636,18 @@ export function lifeParamOptions(ctx: Ctx, p: PersonRow, st: PersonStateRow, typ
       return endorseOptions(ctx, p);
     case "support_request":
       return requestOptions(ctx, p, st);
+    case "city_follow":
+      return followOptions(ctx, p, st);
+    case "rally_target":
+      return rallyOptions(ctx, p);
     case "successor":
       return successorOptions(ctx, p);
     case "family_candidate":
       return familyCandidateOptions(ctx, p, st);
     case "relative_office":
-      return relativeOfficeOptions(ctx, p);
+      return relativeOfficeOptions(ctx, p, st);
+    case "relative_campaign":
+      return relativeCampaignOptions(ctx, p);
     case "heir":
       return heirOptions(ctx, p, st);
     case "lawyer":

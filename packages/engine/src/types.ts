@@ -405,6 +405,10 @@ export interface CampaignState {
   apoios?: Endorsement[];
   /** personalidade da campanha (NPCs): agressiva, populista, técnica, veterana */
   persona?: "AGRESSIVA" | "POPULISTA" | "TECNICA" | "VETERANA";
+  /** bases no dia da votação: peso de cada cidade ("b:Nome" = bairro), para mostrar onde saíram os votos (votacao.ts) */
+  redutos?: Record<string, number>;
+  /** agenda das últimas semanas (parentes do jogador, parentes.ts) */
+  agenda?: Array<{ on: string; text: string }>;
 }
 
 /** Apoio declarado a uma candidatura (apoio.ts). */

@@ -137,7 +137,7 @@ export interface StoryOutcome {
 }
 
 function applyChoice(c: StoryCtx, def: EventDef, ev: StoryEvent, choiceId: string, auto: boolean): StoryLogEntry {
-  const fx = new Effects(c);
+  const fx = new Effects(c, ev);
   const outcome = def.resolve(c, ev.data, choiceId, fx);
   const choice = ev.choices.find((x) => x.id === choiceId);
   const entry: StoryLogEntry = {

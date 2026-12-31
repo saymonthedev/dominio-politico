@@ -1,15 +1,19 @@
-import { OFFICES, UF_BY_CODE, canonicalGeo, capitalId, eraRules, geoName, isMunicipality, type CandidacyRow, type ElectionRow, type PollRow, type RaceRow } from "@dp/engine";
+import { OFFICES, UF_BY_CODE, canonicalGeo, capitalId, cityRaceViews, Ctx, endorseTargets, eraRules, geoName, isMunicipality, stageOf, type CandidacyRow, type ElectionRow, type Ideology, type PollRow, type RaceRow } from "@dp/engine";
+import { CityRaces } from "@/components/game/CityRaces";
 import { ElectedList } from "@/components/game/ElectedList";
 import { Empty, GameHeader, Panel, Pill } from "@/components/game/Page";
+import { VoteMap } from "@/components/game/VoteMap";
 import { Icon } from "@/components/Icon";
 import { NavSelect } from "@/components/NavSelect";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { PartyChip } from "@/components/ui";
+import { actionsFor } from "@/lib/actions-view";
 import { fmtDate, fmtNum, fmtPct } from "@/lib/format";
 import { daysBetween } from "@/lib/game-view";
-import { getParties, getSession, partyMap, requireMe } from "@/lib/game";
+import { getParties, getSession, partyMap, playerState, requireMe } from "@/lib/game";
 import { photoOf, type Photo } from "@/lib/photos";
 import { citiesFor } from "@/lib/sim";
+import { voteMap } from "@/lib/vote-map";
 import { Term } from "@/components/Term";
 
 const STATUS: Record<string, { label: string; tone: "neutral" | "ok" | "warn" | "gold" | "sim" }> = {
@@ -40,7 +44,7 @@ function milestones(e: ElectionRow, switchWindow: boolean) {
   ].filter((m) => m.date);
 }
 
-export default async function Page({ params, searchParams }: { params: Promise<{ ano: string }>; searchParams: Promise<{ e?: string; uf?: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ ano: string }>; searchParams: Promise<{ e?: string; uf?: string; mapa?: string }> }) {
   const year = Number((await params).ano);
   const me = await requireMe(year);
   const { sb } = await getSession();
@@ -51,25 +55,28 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const myCity = canonicalGeo(me.person.municipality);
   const [{ data: elData }, { data: world }] = await Promise.all([
     sb.from("elections").select("*").eq("world_id", me.worldId).order("year"),
-    sb.from("worlds").select("game_date").eq("id", me.worldId).maybeSingle(),
+    sb.from("worlds").select("game_date,seed").eq("id", me.worldId).maybeSingle(),
   ]);
   const today: string = world?.game_date ?? `${year}-01-01`;
   const elections = (elData ?? []) as ElectionRow[];
   const current = elections.find((e) => e.status !== "AGENDADA" && e.status !== "ENCERRADA") ?? elections.find((e) => e.status === "AGENDADA");
   const selected = elections.find((e) => e.id === sp.e) ?? current ?? [...elections].reverse().find((e) => e.status === "ENCERRADA") ?? elections[0];
   const pm = partyMap(await getParties(me.worldId));
+  // cidades que o jogador acompanhou nesta eleição (governador, parlamentares): só a prefeitura, no estado escolhido
+  const cidades = me.state.story?.cidades;
+  const followed = cidades && cidades.e === selected?.id ? cidades.ids.filter((id) => cities.get(id)?.uf === uf && id !== myCity && id !== capitalId(uf)) : [];
   let races: RaceRow[] = [];
   let cands: CandidacyRow[] = [];
   let polls: PollRow[] = [];
   if (selected) {
     // capital da UF escolhida, mais a cidade do jogador quando for dessa UF
-    const geos = [...new Set(["BR", uf, capitalId(uf), ...(isMunicipality(myCity) && uf === me.person.uf ? [myCity] : [])])];
+    const geos = [...new Set(["BR", uf, capitalId(uf), ...(isMunicipality(myCity) && uf === me.person.uf ? [myCity] : []), ...followed])];
     const [r, c, p] = await Promise.all([
       sb.from("races").select("*").eq("world_id", me.worldId).eq("election_id", selected.id).in("geo", geos),
       sb.from("candidacies").select("*").eq("world_id", me.worldId).eq("election_id", selected.id).in("geo", geos),
       sb.from("polls").select("*").eq("world_id", me.worldId).in("race_id", geos.flatMap((g) => Object.keys(OFFICES).map((o) => `${selected.id}:${o}:${g}`))).order("game_date", { ascending: false }).limit(20),
     ]);
-    races = ((r.data ?? []) as RaceRow[]).sort((a, b) => OFFICES[b.office_code].rank - OFFICES[a.office_code].rank);
+    races = ((r.data ?? []) as RaceRow[]).filter((x) => !followed.includes(x.geo) || x.office_code === "PREFEITO").sort((a, b) => OFFICES[b.office_code].rank - OFFICES[a.office_code].rank || Number(followed.includes(a.geo)) - Number(followed.includes(b.geo)));
     cands = (c.data ?? []) as CandidacyRow[];
     polls = (p.data ?? []) as PollRow[];
   }
@@ -79,10 +86,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   ].filter(Boolean);
   const photos = new Map<string, Photo>();
   const names = new Map<string, string>();
+  const people = new Map<string, { id: string; ideology: Ideology | null; municipality: string | null; uf: string | null }>();
   if (ids.length) {
-    const { data } = await sb.from("persons").select("id,name,kind,external_ref").eq("world_id", me.worldId).in("id", ids);
+    const { data } = await sb.from("persons").select("id,name,kind,external_ref,ideology,municipality,uf").eq("world_id", me.worldId).in("id", ids);
     for (const p of data ?? []) {
       names.set(p.id, p.name);
+      people.set(p.id, p);
       const ph = photoOf(p);
       if (ph) photos.set(p.id, ph);
     }
@@ -91,6 +100,27 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const marks = selected && era ? milestones(selected, era.partySwitchWindow) : [];
   const nextMark = marks.find((m) => (m.end ?? m.date) >= today);
   const factual = Boolean(selected?.summary?.factual);
+  // onde saíram os votos: a disputa escolhida ou, na eleição encerrada, a do próprio jogador
+  const counted = (r: RaceRow) => r.status === "ENCERRADA" && !!(r.results.runoff ?? r.results.first)?.valid;
+  const mapRace = factual ? undefined : races.find((r) => r.id === sp.mapa && counted(r)) ?? races.find((r) => counted(r) && cands.some((c) => c.race_id === r.id && c.person_id === me.person.id));
+  const votes = mapRace ? await voteMap({ race: mapRace, cands, parties: pm, people, cities, seed: String(world?.seed ?? me.worldId), me: me.person.id, myUf: me.person.uf }) : null;
+  // quem tem o estado entra na eleição das cidades dele (governador, parlamentares, presidentes de diretório)
+  const cityStage = await (async () => {
+    if (selected?.kind !== "MUNICIPAL" || !["PRE_CAMPANHA", "CONVENCOES", "CAMPANHA", "SEGUNDO_TURNO"].includes(selected.status)) return null;
+    const state = await playerState(year);
+    const ctx = new Ctx(state, "view");
+    const p = state.t.persons.get(me.person.id);
+    const st = state.t.person_states.get(me.person.id);
+    if (!p || !st || !stageOf(ctx, p)) return null;
+    const views = cityRaceViews(ctx, p, st, new Set(endorseTargets(ctx, p).map((c) => c.id)));
+    // o palanque sai do botão ao lado de cada nome; a ação avulsa só aparece para quem não está na lista
+    const listed = new Set(views.flatMap((v) => v.cands.map((c) => c.id)));
+    return {
+      views,
+      actions: actionsFor(state, p.id, ["PARTIDO"]).filter((a) => a.id === "acompanhar_cidade" || (a.id === "palanque" && !a.reason && a.params.some((x) => x.options?.some((o) => !listed.has(o.value))))),
+      colors: new Map([...state.t.parties.values()].map((x) => [x.id, x.color])),
+    };
+  })();
 
   return (
     <>
@@ -156,8 +186,24 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             </ol>
           </Panel>
 
+          {votes && (
+            <div id="votacao" className="vmap-anchor mb">
+              <Panel
+                title={
+                  <>
+                    Onde saíram os votos <span className="muted">· {votes.title}</span>
+                  </>
+                }
+                icon="map"
+              >
+                <VoteMap key={votes.race} data={votes} />
+              </Panel>
+            </div>
+          )}
+
           <div className="ggrid ggrid--main">
             <div className="gstack">
+              {cityStage && <CityRaces year={year} views={cityStage.views} actions={cityStage.actions} colors={cityStage.colors} />}
               <div className="efilter">
                 <NavSelect
                   label="Estado"
@@ -251,6 +297,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                         </div>
                         <ElectedList race={race} parties={pm} year={year} me={me.person.id} />
                       </div>
+                    )}
+
+                    {!factual && counted(race) && race.id !== mapRace?.id && (rule.system === "MAJORITARIO" || rc.some((c) => c.person_id === me.person.id)) && (
+                      <p className="mt small">
+                        <a href={`?e=${selected.id}&uf=${uf}&mapa=${encodeURIComponent(race.id)}#votacao`}>
+                          <Icon name="map" size={13} /> Ver onde saíram os votos
+                        </a>
+                      </p>
                     )}
 
                     {!round && rc.length > 0 && (
