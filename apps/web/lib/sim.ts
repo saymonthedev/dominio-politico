@@ -90,8 +90,8 @@ const CHUNK_ROWS = 500;
 const PARALLEL_BATCHES = 3;
 
 /**
- * Token do jogador da requisição. Com ele o banco usa o papel autenticado,
- * que tem 8 s por comando; sem ele (cron), o anônimo, com 3 s.
+ * Token do jogador da requisição. Com ele o banco usa o papel autenticado, que tem 15 s por comando;
+ * sem ele (cron), o anônimo, com 3 s, menos nas funções do motor, que têm o próprio limite (0041 e 0044).
  */
 const playerToken = new AsyncLocalStorage<string>();
 
@@ -209,11 +209,13 @@ function halves(b: Batch): [Batch, Batch] {
 
 /**
  * Grava um lote (sim_apply: upsert; sim_fill: só insere o que falta); se estourar o tempo do banco,
- * divide ao meio e tenta de novo (as duas gravações são idempotentes).
+ * divide ao meio e tenta de novo (as duas gravações são idempotentes). O lote não é repetido inteiro
+ * antes disso: refazer o mesmo peso com o banco ocupado só o ocupava mais.
  */
 async function applyBatch(worldId: string, batch: Batch, fn: "sim_apply" | "sim_fill" = "sim_apply"): Promise<void> {
   try {
-    await rpc(fn, fn === "sim_apply" ? { p_world: worldId, p_changes: batch, p_expected_tick: null } : { p_world: worldId, p_changes: batch });
+    const args = fn === "sim_apply" ? { p_world: worldId, p_changes: batch, p_expected_tick: null } : { p_world: worldId, p_changes: batch };
+    await rpc(fn, args, rowsIn(batch) > 1 ? { retries: 0 } : {});
   } catch (e) {
     if (!isTimeout(e) || rowsIn(batch) < 2) throw e;
     const [a, b] = halves(batch);
@@ -308,7 +310,7 @@ export async function persist(worldId: string, changes: Changes, expectedTick: n
     if (worldRows.length) one.worlds = worldRows;
     if (!rowsIn(one)) return;
     try {
-      await rpc("sim_apply", { p_world: worldId, p_changes: one, p_expected_tick: worldRows.length ? expectedTick : null });
+      await rpc("sim_apply", { p_world: worldId, p_changes: one, p_expected_tick: worldRows.length ? expectedTick : null }, { retries: 0 });
       return;
     } catch (e) {
       // pesado demais para o tempo do banco numa chamada só: segue em lotes menores, com o diário
