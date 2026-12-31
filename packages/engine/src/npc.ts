@@ -1,7 +1,7 @@
 import { ageAt } from "./calendar";
 import { looksFemale } from "./gender";
 import { jitter, type Ideology } from "./ideology";
-import { distinctName, freshName, PROFESSIONS } from "./names";
+import { distinctName, freshName, nameKey, NameSet, PROFESSIONS } from "./names";
 import type { Rng } from "./rng";
 import type { Ctx } from "./state";
 import type { CareerStage, PersonKind, PersonRow, PersonStateRow, Traits } from "./types";
@@ -9,11 +9,11 @@ import type { CareerStage, PersonKind, PersonRow, PersonStateRow, Traits } from 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** Nomes em uso no mundo, montados uma vez por cálculo (refeitos se alguém entrou ou saiu por outro caminho). */
-const NAMES = new WeakMap<Ctx, { size: number; names: Set<string> }>();
-export function namesInUse(ctx: Ctx): Set<string> {
+const NAMES = new WeakMap<Ctx, { size: number; names: NameSet }>();
+export function namesInUse(ctx: Ctx): NameSet {
   let c = NAMES.get(ctx);
   if (!c || c.size !== ctx.t.persons.size) {
-    c = { size: ctx.t.persons.size, names: new Set([...ctx.t.persons.values()].map((p) => p.name)) };
+    c = { size: ctx.t.persons.size, names: new NameSet([...ctx.t.persons.values()].map((p) => p.name)) };
     NAMES.set(ctx, c);
   }
   return c.names;
@@ -32,24 +32,26 @@ export function newPersonName(ctx: Ctx, rng: Rng): string {
  * Desfaz nomes repetidos entre pessoas fictícias. Um bug antigo dava o mesmo nome (e a mesma
  * idade e profissão) a vários eleitos sem nome de um partido na mesma disputa de deputado ou
  * vereador. Quem chegou primeiro fica; os outros ganham um sobrenome do meio, também nos
- * resultados gravados e nas chapas. Pessoas reais e jogadores não mudam.
+ * resultados gravados e nas chapas. Pessoas reais e jogadores não mudam, e um acento a mais ou a
+ * menos não faz de um nome outro nome.
  */
 export function dedupeNames(ctx: Ctx): number {
   const byName = new Map<string, PersonRow[]>();
   for (const p of ctx.t.persons.values()) {
-    const list = byName.get(p.name);
+    const key = nameKey(p.name);
+    const list = byName.get(key);
     if (list) list.push(p);
-    else byName.set(p.name, [p]);
+    else byName.set(key, [p]);
   }
-  const taken = new Set(byName.keys());
+  const taken = new NameSet(byName.keys());
   const renamed = new Map<string, string>();
-  for (const [name, list] of byName) {
+  for (const list of byName.values()) {
     if (list.length < 2) continue;
     const fictional = list.filter((p) => p.kind === "FICTIONAL_GENERATED");
     // com uma pessoa real ou um jogador de mesmo nome, todos os fictícios mudam; senão, fica o primeiro
     const change = fictional.length === list.length ? fictional.slice(1) : fictional;
     for (const p of change) {
-      const next = distinctName(name, taken, ctx.rng("nomes", p.id));
+      const next = distinctName(p.name, taken, ctx.rng("nomes", p.id));
       taken.add(next);
       p.name = next;
       ctx.save("persons", p);

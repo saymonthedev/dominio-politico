@@ -5,6 +5,7 @@ import { fatigueOf } from "./wellbeing";
 import { canonicalGeo, type CityBase, cityCouncilSeats, getUF, hasMunicipalElections, isCapital, isMunicipality, stateSeats, ufOfMunicipality, UFS, UF_BY_CODE } from "./geo";
 import { activeCities, cityName, snapshotTerritory } from "./cities";
 import { ideologyAffinity } from "./ideology";
+import { NameSet } from "./names";
 import { isReal } from "./news/policy";
 import { POLL_INSTITUTES } from "./news/outlets";
 import { namesInUse, spawnProceduralCadre } from "./npc";
@@ -1225,7 +1226,7 @@ export function runProportional(ctx: Ctx, e: ElectionRow, race: RaceRow): void {
   const won = individuals.filter((r) => !r.sub).sort(byVotes);
   const lost = individuals.filter((r) => r.sub);
   const next = subs.sort(byVotes).slice(0, suplentesShown(race.office_code, seats));
-  const used = new Set(namesInUse(ctx));
+  const used = new NameSet(namesInUse(ctx));
   for (const row of next) {
     const pos = places.get(row);
     if (pos === undefined) continue;

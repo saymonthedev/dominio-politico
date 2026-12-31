@@ -20,6 +20,36 @@ const LAST = [
   "Leal", "Magalhães", "Matos", "Nunes", "Paiva", "Prado", "Rangel", "Sales", "Toledo", "Uchoa",
 ];
 
+/** Chaves já calculadas (a mesma pessoa é conferida muitas vezes). */
+const KEYS = new Map<string, string>();
+
+/** Como dois nomes são comparados: sem acento, maiúscula nem espaço sobrando ("Julio Rocha " e "Júlio Rocha" são o mesmo nome). */
+export function nameKey(name: string): string {
+  let key = KEYS.get(name);
+  if (key === undefined) {
+    key = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+    if (KEYS.size >= 60_000) KEYS.clear();
+    KEYS.set(name, key);
+  }
+  return key;
+}
+
+/**
+ * Nomes em uso, comparados pela chave. Os dados oficiais trazem nomes sem acento ou com espaço no fim, e na
+ * comparação letra por letra um personagem inventado podia nascer com o nome de uma pessoa real.
+ */
+export class NameSet extends Set<string> {
+  override add(name: string): this {
+    return super.add(nameKey(name));
+  }
+  override has(name: string): boolean {
+    return super.has(nameKey(name));
+  }
+  override delete(name: string): boolean {
+    return super.delete(nameKey(name));
+  }
+}
+
 export function generateName(rng: Rng): string {
   const first = rng.pick(FIRST);
   const a = rng.pick(LAST);

@@ -219,11 +219,11 @@ export function advanceDay(ctx: Ctx): void {
   step("coerência de candidaturas e filiações", d, () => tidyRetired(ctx));
   step("fichas que faltavam", d, () => tidyStates(ctx));
   step("pré-candidaturas sem convenção", d, () => closeStalePre(ctx));
-  // uma vez por mundo: desfaz nomes repetidos que o bug antigo deixou nos eleitos sem nome
-  if (!w.stats?.names_v1)
+  // uma vez por mundo: desfaz nomes repetidos entre pessoas fictícias e os iguais aos de uma pessoa real
+  if (!w.stats?.names_v2)
     step("nomes repetidos", d, () => {
       dedupeNames(ctx);
-      w.stats = { ...w.stats, names_v1: 1 };
+      w.stats = { ...w.stats, names_v2: 1 };
     });
 
   // Energia e renda dos jogadores

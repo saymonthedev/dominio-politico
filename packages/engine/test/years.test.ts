@@ -23,7 +23,12 @@ describe.each(START_YEARS.map((y) => [y]))("ponto de partida %i", (year) => {
     expect(senado).toBe(81);
     expect(changes.get("news_articles").some((n) => n.factual)).toBe(true);
     // avança ~120 dias: passa pela posse de 1º de janeiro / 5 de janeiro
+    const start = state.economy.fx;
     const { ctx } = runTicks(state, { target: 120, maxTicks: 120 });
+    // o dólar anda aos poucos desde o primeiro mês (2010 parte de R$ 1,70 e saltava para R$ 2,00)
+    const fx = [start, ...ctx.changes.get("economy_snapshots").map((e) => e.fx)];
+    expect(fx.length).toBeGreaterThan(3);
+    for (let i = 1; i < fx.length; i++) expect(Math.abs(fx[i] / fx[i - 1] - 1), `${fx[i - 1]} → ${fx[i]}`).toBeLessThan(0.05);
     expect(state.t.persons.get(state.world.gov.president_id!)?.name).toBe(exp.elected);
     expect(ctx.policyLog.filter((l) => !l.kind.startsWith("NPC_")).length).toBe(0);
   });

@@ -82,7 +82,8 @@ export function stepEconomy(prev: EconomyRow, inputs: { fiscalStance: number; sh
   const outputGap = clamp(prev.output_gap * p.gapDecay + (growth - p.potentialGrowth) / 12, -6, 6);
 
   // inflação = persistência + hiato + repasse cambial + expectativas + choque de oferta
-  const fx = clamp(prev.fx * (1 + (-externalDemand * 0.004 + (prev.debt_gdp - 80) * 0.0003 - (realRate - 6) * 0.002)), 2, 12);
+  // o piso não empurra para cima quem começa abaixo dele: 2010 parte de R$ 1,70 e saltava para R$ 2,00 no primeiro mês
+  const fx = clamp(prev.fx * (1 + (-externalDemand * 0.004 + (prev.debt_gdp - 80) * 0.0003 - (realRate - 6) * 0.002)), Math.min(2, prev.fx), 12);
   const fxChange = (fx / prev.fx - 1) * 100;
   const inflation = clamp(
     p.inflationPersistence * prev.inflation_12m +
