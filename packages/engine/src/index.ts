@@ -58,6 +58,7 @@ export * from "./ticket";
 export * from "./urna";
 export * from "./vacancies";
 export * from "./plenario";
+export * from "./presente";
 export * from "./secretariado";
 export * from "./missoes";
 export * from "./padrinho";

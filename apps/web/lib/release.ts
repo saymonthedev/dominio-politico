@@ -12,11 +12,12 @@ export interface Release {
 
 /** Com a assinatura ligada (chave do Mercado Pago na Vercel). */
 export const RELEASE: Release = {
-  id: "2026-12-30-partido",
-  date: "30 de dezembro de 2026",
-  title: "Atualização lançada",
-  lede: "O partido por dentro: quem preside na cidade, no estado ou no país agora manda de verdade.",
+  id: "2026-12-31-festas",
+  date: "31 de dezembro de 2026",
+  title: "Feliz 2027!",
+  lede: "Tem um presente de boas festas no jogo, e quem preside o partido agora manda de verdade.",
   items: [
+    { icon: "gift", text: "Presente para quem já joga: R$ 100 mil de dinheiro do jogo na conta do seu personagem. Abra pelo aviso do presente, no topo do jogo, até 10 de janeiro." },
     { icon: "users", text: "Quem dirige o partido vê o próprio apoio interno: entre quem tem mandato, quem não tem, a militância e a juventude, estado por estado. Ele decide se a bancada segue a sua orientação, se a convenção confirma os seus nomes e se a oposição consegue derrubar você." },
     { icon: "star", text: "Monte a chapa inteira: governador, senador, deputados, prefeitos e vereadores. Visite lideranças das cidades para trazer nomes novos, nomeie a executiva e acompanhe tudo na página do seu partido." },
     { icon: "newspaper", text: "A imprensa cresce com você: a rádio do bairro dá lugar aos jornais e às TVs do estado e do país conforme o seu cargo." },

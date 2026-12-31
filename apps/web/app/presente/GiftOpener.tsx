@@ -3,14 +3,27 @@ import { useActionState } from "react";
 import { FormMessage, SubmitButton } from "@/components/forms";
 import { GiftArt } from "@/components/GiftArt";
 import { Icon } from "@/components/Icon";
-import { fmtDay } from "@/lib/format";
-import { openGift, type GiftResult } from "./actions";
+import { fmtMoney } from "@/lib/format";
+import { openGift, type GiftGot, type GiftResult } from "./actions";
 
-/** O presente na tela: a caixa fechada com o botão e, depois do clique, a tampa que salta e os dias ganhos. */
-export function GiftOpener({ gift, days, endsOn, opened }: { gift: string; days: string; endsOn: string; opened: { until: string } | null }) {
+export interface GiftOpenerProps {
+  gift: string;
+  /** valor do presente, como no título ("R$ 100 mil") */
+  value: string;
+  endsOn: string;
+  /** quem ainda vai receber */
+  waiting: string[];
+  /** quem já recebeu */
+  got: GiftGot[];
+  /** o tempo de jogo da conta acabou: o dinheiro fica no personagem até a assinatura voltar */
+  expired: string | null;
+}
+
+/** O presente na tela: a caixa fechada com o botão e, depois do clique, a tampa que salta e o dinheiro na conta. */
+export function GiftOpener({ gift, value, endsOn, waiting, got, expired }: GiftOpenerProps) {
   const [state, action] = useActionState<GiftResult, FormData>(openGift, {});
-  const until = state.until ?? opened?.until;
-  const isOpen = !!state.ok || !!opened;
+  const isOpen = !!state.ok || !waiting.length;
+  const list = state.got ?? got;
   return (
     <section className={`giftcard${isOpen ? " is-open" : ""}`} aria-live="polite">
       <GiftArt open={isOpen} title={isOpen ? "Caixa de presente aberta, com fogos ao fundo" : "Caixa de presente fechada, com fogos ao fundo"} />
@@ -18,26 +31,50 @@ export function GiftOpener({ gift, days, endsOn, opened }: { gift: string; days:
         {isOpen ? (
           <>
             <span className="giftcard__kicker">Presente aberto</span>
-            <h1>
-              Você ganhou <em>{days} de jogo</em>
-            </h1>
-            {until && (
-              <p>
-                Sua conta joga até <b>{fmtDay(until)}</b>. Feliz 2027!
-              </p>
+            {list.length === 1 ? (
+              <h1>
+                {list[0].name} ganhou <em>{fmtMoney(list[0].money)}</em>
+              </h1>
+            ) : (
+              <>
+                <h1>Cada personagem seu ganhou o presente</h1>
+                <ul className="giftcard__list">
+                  {list.map((x) => (
+                    <li key={x.world}>
+                      <span>
+                        <b>{x.name}</b>
+                        <small>Brasil pós-{x.year}</small>
+                      </span>
+                      <em>{fmtMoney(x.money)}</em>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
-            <a className="ui-btn ui-btn--gold ui-btn--lg" href="/jogo">
-              <Icon name="play" size={18} /> <span>Jogar agora</span>
-            </a>
+            <p>O dinheiro já está na conta. Use na campanha, na casa, no carro ou no que vier. Feliz 2027!</p>
+            {expired ? (
+              <>
+                <p>
+                  Seu tempo de jogo acabou, mas o presente fica guardado no personagem. Para voltar a jogar, a assinatura é <b>{expired}</b>.
+                </p>
+                <a className="ui-btn ui-btn--gold ui-btn--lg" href="/assinar">
+                  <Icon name="play" size={18} /> <span>Voltar a jogar</span>
+                </a>
+              </>
+            ) : (
+              <a className="ui-btn ui-btn--gold ui-btn--lg" href={list.length === 1 ? `/jogo/${list[0].year}` : "/jogo"}>
+                <Icon name="play" size={18} /> <span>Jogar agora</span>
+              </a>
+            )}
           </>
         ) : (
           <>
             <span className="giftcard__kicker">Presente de boas festas</span>
             <h1>
-              Tem <em>{days} de jogo</em> esperando por você
+              Tem <em>{value}</em> esperando por {waiting.length === 1 ? waiting[0] : "cada personagem seu"}
             </h1>
             <p>
-              Os dias começam a contar quando você abre. Se você já assina, eles somam ao que falta da sua assinatura. Abra até <b>{endsOn}</b>.
+              É dinheiro do jogo: cai na conta do personagem e você usa como quiser, na campanha, na casa ou no carro. Abra até <b>{endsOn}</b>.
             </p>
             {state.error && <FormMessage tone="err">{state.error}</FormMessage>}
             <form action={action}>

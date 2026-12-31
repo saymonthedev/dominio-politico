@@ -1,4 +1,4 @@
-import { daysLabel, fmtDay } from "@/lib/format";
+import { fmtDay, fmtRound } from "@/lib/format";
 import { waitingGift } from "@/lib/gift";
 import { Icon } from "./Icon";
 
@@ -12,8 +12,8 @@ export async function GiftNotice() {
         <Icon name="gift" size={22} />
       </span>
       <span className="giftnote__text">
-        <b>Tem um presente de boas festas seu: {daysLabel(gift.days)} de jogo</b>
-        <span>Abra até {fmtDay(gift.endsAt)}.</span>
+        <b>Presente de boas festas: {fmtRound(gift.money)} para o seu personagem</b>
+        <span>É dinheiro do jogo. Abra até {fmtDay(gift.endsAt)}.</span>
       </span>
       <span className="giftnote__go">
         Abrir <Icon name="arrow" size={16} />

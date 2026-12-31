@@ -21,6 +21,12 @@ export function fmtMonthYear(d: string): string {
 }
 
 export const fmtMoney = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
+/** Valor redondo, para títulos: "R$ 100 mil", "R$ 1,5 milhão". */
+export function fmtRound(v: number): string {
+  if (v < 1_000_000) return v >= 1000 && v % 1000 === 0 ? `R$ ${v / 1000} mil` : fmtMoney(v);
+  const m = Math.round(v / 100_000) / 10;
+  return `R$ ${String(m).replace(".", ",")} ${m >= 2 ? "milhões" : "milhão"}`;
+}
 export const fmtNum = (v: number) => Math.round(v).toLocaleString("pt-BR");
 export const fmtPct = (v: number, d = 1) => `${v.toFixed(d).replace(".", ",")}%`;
 export const fmtDec = (v: number, d = 1) => v.toFixed(d).replace(".", ",");
@@ -45,6 +51,3 @@ export function fmtHour(iso: string): string {
 export function fmtDay(iso: string): string {
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
 }
-
-/** "1 dia", "7 dias" */
-export const daysLabel = (n: number): string => (n === 1 ? "1 dia" : `${n} dias`);

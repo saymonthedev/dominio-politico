@@ -4,9 +4,8 @@ import { ContentPage } from "@/components/ContentPage";
 import { GiftNotice } from "@/components/GiftNotice";
 import { Icon } from "@/components/Icon";
 import { AUTHOR } from "@/lib/author";
-import { daysLabel, fmtDay, fmtHour } from "@/lib/format";
+import { fmtDay, fmtHour } from "@/lib/format";
 import { getSession, mySubscription } from "@/lib/game";
-import { myGift } from "@/lib/gift";
 import { ANNUAL_LABEL, isExempt, paywallOn, PRICE_LABEL } from "@/lib/payments";
 import { TRIAL_LABEL } from "@/lib/price";
 import { pageMeta } from "@/lib/seo";
@@ -31,9 +30,6 @@ export default async function Page() {
   const paidUntil = sub?.until ?? null;
   const trial = !!sub?.trial;
   const active = !!paidUntil && Date.parse(paidUntil) > Date.now();
-  // os dias que a conta tem (ou teve) por último vieram do presente de boas festas
-  const gift = await myGift();
-  const gifted = !!gift?.until && !!paidUntil && Date.parse(gift.until) === Date.parse(paidUntil);
 
   return (
     <ContentPage
@@ -58,7 +54,7 @@ export default async function Page() {
             <p className="pay__state is-ok">
               <Icon name="check" size={18} />
               <span>
-                {gifted ? "Com o presente de boas festas, sua conta joga até" : "Sua assinatura vale até"} <b>{fmtDay(paidUntil!)}</b>. {gifted ? "Aproveite" : "Obrigado por apoiar o jogo"}! Se quiser, já dá para {gifted ? "assinar" : "renovar"}: os dias do
+                Sua assinatura vale até <b>{fmtDay(paidUntil!)}</b>. Obrigado por apoiar o jogo! Se quiser, já dá para renovar: os dias do
                 plano somam ao que ainda falta.{" "}
                 <a href="/jogo">Ir para o jogo</a>
               </span>
@@ -86,8 +82,6 @@ export default async function Page() {
               <span>
                 {trial
                   ? `Seu teste grátis de ${TRIAL_LABEL} acabou.`
-                  : gifted
-                    ? `Os ${daysLabel(gift!.days)} do seu presente acabaram em ${fmtDay(paidUntil!)}.`
                   : paidUntil
                     ? `Sua assinatura venceu em ${fmtDay(paidUntil)}.`
                     : "O jogo agora é por assinatura."}{" "}

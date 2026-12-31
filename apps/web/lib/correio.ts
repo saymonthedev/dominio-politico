@@ -2,7 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { AUTHOR } from "./author";
 import { simSecret, SITE_URL, SUPABASE_KEY, SUPABASE_URL } from "./env";
-import { daysLabel, fmtDay } from "./format";
+import { fmtDay, fmtRound } from "./format";
 import { deliver, MailError } from "./mail";
 
 /**
@@ -83,14 +83,17 @@ Não quer mais receber avisos como este? <a href="${o.leave}" style="color:#6b72
 </html>`;
 }
 
-/** Presente de boas festas: quantos dias e até quando dá para abrir. */
-export function giftLetter(o: { days: number; endsAt: string; name: string | null; email: string; leave: string }): Letter {
-  const days = daysLabel(o.days);
+/** Presente de boas festas: dinheiro do jogo para o personagem e até quando dá para abrir. */
+export function giftLetter(o: { money: number; endsAt: string; name: string | null; email: string; leave: string }): Letter {
+  const value = fmtRound(o.money);
   const until = fmtDay(o.endsAt);
   const link = `${SITE_URL}/presente`;
   const wish = o.name ? `Que o ano novo traga tudo de bom para você e muitos votos para ${o.name}.` : "Que o ano novo traga tudo de bom para você e muitos votos para o seu político.";
   const wishHtml = o.name ? `Que o ano novo traga tudo de bom para você e muitos votos para <b>${esc(o.name)}</b>.` : wish;
   const thanks = "O Domínio Político cresceu em 2026 com as ideias de quem joga: o plenário, as secretarias, os ministérios e o orçamento nasceram de sugestões de jogadores. Obrigado por fazer parte disso.";
+  const who = o.name ? "em dinheiro do jogo, para o seu personagem" : "em dinheiro do jogo, para o personagem que você criar";
+  const use = o.name ? "Use na campanha, na casa, no carro ou no que vier. Quem joga em mais de um mundo recebe em cada um." : "Crie o seu em poucos minutos: o dinheiro já cai na conta dele, para a campanha, a casa, o carro ou o que vier.";
+  const keep = "É dinheiro do jogo, sem valor fora dele. Se o seu tempo de jogo acabou, ele fica guardado no personagem para quando você voltar.";
   const subject = "Feliz 2027! Tem um presente seu no Domínio Político";
   const p = `margin:0 0 16px;font-size:15px;line-height:25px;color:#3d434e`;
   const body = `<h1 style="margin:0 0 12px;font-size:26px;line-height:32px;color:#0b1f3a">Feliz 2027!</h1>
@@ -99,12 +102,13 @@ export function giftLetter(o: { days: number; endsAt: string; name: string | nul
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 8px;background:#0b1f3a;border-radius:16px">
 <tr><td align="center" style="padding:26px 22px 28px;${FONT}">
 <div style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#d4a53c">Seu presente</div>
-<div style="margin:8px 0 6px;font-size:32px;line-height:38px;font-weight:800;color:#ffffff">${days} de jogo</div>
-<div style="margin:0 0 20px;font-size:14px;line-height:22px;color:#c7d2e3">Por nossa conta. Quem já assina ganha ${days} a mais na assinatura.</div>
+<div style="margin:8px 0 2px;font-size:36px;line-height:42px;font-weight:800;color:#ffffff">${value}</div>
+<div style="margin:0 0 12px;font-size:15px;line-height:22px;font-weight:600;color:#f4d58d">${who}</div>
+<div style="margin:0 0 20px;font-size:14px;line-height:22px;color:#c7d2e3">${use}</div>
 <a href="${link}" style="display:inline-block;padding:14px 28px;border-radius:12px;background:#d4a53c;color:#0b1f3a;font-size:16px;font-weight:700;text-decoration:none">Abrir meu presente</a>
 </td></tr>
 </table>
-<p style="margin:12px 0 22px;font-size:13px;line-height:21px;color:#6b7280;text-align:center">Abra até <b>${until}</b>. Os ${days} começam a contar na hora em que você abre.</p>
+<p style="margin:12px 0 22px;font-size:13px;line-height:21px;color:#6b7280;text-align:center">Abra até <b>${until}</b>. ${keep}</p>
 <p style="margin:0;font-size:15px;line-height:24px;color:#3d434e">Boas festas,<br><b style="color:#0b1f3a">Saymon</b>, criador do Domínio Político<br><a href="${AUTHOR.instagram}" style="color:#7d5c0e;text-decoration:none">${AUTHOR.handle}</a></p>`;
   const text = `Feliz 2027!
 
@@ -112,11 +116,12 @@ ${wish}
 
 ${thanks}
 
-SEU PRESENTE: ${days} de jogo, por nossa conta. Quem já assina ganha ${days} a mais na assinatura.
+SEU PRESENTE: ${value} ${who}.
+${use}
 
 Abrir meu presente: ${link}
 
-Abra até ${until}. Os ${days} começam a contar na hora em que você abre.
+Abra até ${until}. ${keep}
 
 Boas festas,
 Saymon, criador do Domínio Político (${AUTHOR.handle})
@@ -126,7 +131,7 @@ Você recebeu este e-mail em ${o.email} porque tem uma conta no Domínio Políti
 Para não receber mais avisos como este: ${o.leave}`;
   return {
     subject,
-    html: frame({ title: subject, preheader: `${days} de jogo por nossa conta. É só abrir até ${until}.`, image: { src: `${SITE_URL}/imagens/presente-2027.jpg`, alt: "Feliz 2027! Um presente do Domínio Político" }, body, email: o.email, leave: o.leave }),
+    html: frame({ title: subject, preheader: `Um presente em dinheiro do jogo para o seu personagem. É só abrir até ${until}.`, image: { src: `${SITE_URL}/imagens/presente-2027.jpg`, alt: "Feliz 2027! Um presente do Domínio Político" }, body, email: o.email, leave: o.leave }),
     text,
   };
 }
@@ -138,13 +143,13 @@ interface Queued {
   user: string;
   email: string;
   template: string;
-  params: { days?: number; endsAt?: string };
+  params: { money?: number; endsAt?: string };
   /** nome do personagem em atividade, se houver */
   name: string | null;
 }
 
 function letterFor(m: Queued, leave: string): Letter {
-  if (m.template === "presente" && m.params.days && m.params.endsAt) return giftLetter({ days: m.params.days, endsAt: m.params.endsAt, name: m.name, email: m.email, leave });
+  if (m.template === "presente" && m.params.money && m.params.endsAt) return giftLetter({ money: m.params.money, endsAt: m.params.endsAt, name: m.name, email: m.email, leave });
   throw new MailError(400, "modelo", `modelo de e-mail desconhecido: ${m.template}`);
 }
 
