@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import type { PartyRow, PersonRow, PersonStateRow, WorldRow, WorldState } from "@dp/engine";
 import { currentUser } from "./supabase/server";
 import { asPlayer, cachedState, isStartYear, modeOfWorld, worldIdFor, yearOfWorld, type WorldMode } from "./sim";
-import { TRIAL_MINUTES } from "./price";
+import { FULL_SWAP, isFull, TRIAL_MINUTES } from "./price";
 
 export type PublicWorld = Omit<WorldRow, "seed">;
 
@@ -53,22 +53,26 @@ export const myWorldId = cache(async (year: number): Promise<string> => {
 export const myWorldMode = async (year: number): Promise<WorldMode> => modeOfWorld(await myWorldId(year));
 
 export interface MySubscription {
-  /** até quando a conta pode jogar */
+  /** até quando a conta pode jogar (com o jogo completo, uma data que não chega) */
   until: string;
   /** é o teste grátis de conta nova (nunca recebeu pagamento) */
   trial: boolean;
+  /** tem o jogo completo: joga sem vencimento */
+  full: boolean;
+  /** ganhou o jogo completo por já ter pago a assinatura */
+  upgraded: boolean;
 }
 
 /** Assinatura da conta (null: nunca assinou nem começou o teste grátis). */
 export const mySubscription = cache(async (): Promise<MySubscription | null> => {
   const { sb, user } = await getSession();
   if (!user) return null;
-  const { data } = await sb.from("subscriptions").select("paid_until, trial_at").eq("user_id", user.id).maybeSingle();
-  const row = data as { paid_until: string; trial_at: string | null } | null;
+  const { data } = await sb.from("subscriptions").select("paid_until, trial_at, full_at").eq("user_id", user.id).maybeSingle();
+  const row = data as { paid_until: string; trial_at: string | null; full_at: string | null } | null;
   if (!row) return null;
   // cada pagamento soma 30 dias: passou da hora do teste, é assinatura de verdade
   const trial = !!row.trial_at && Date.parse(row.paid_until) <= Date.parse(row.trial_at) + (TRIAL_MINUTES + 1) * 60_000;
-  return { until: row.paid_until, trial };
+  return { until: row.paid_until, trial, full: isFull(row.paid_until), upgraded: !!row.full_at && Date.parse(row.full_at) <= FULL_SWAP };
 });
 
 /** Até quando a assinatura da conta vale (null: nunca assinou). */

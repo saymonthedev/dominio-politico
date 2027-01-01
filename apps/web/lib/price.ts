@@ -17,6 +17,14 @@ export const ANNUAL_DAYS = 365;
 /** "R$ 29,90" */
 export const ANNUAL_LABEL = `R$ ${ANNUAL_PRICE.toFixed(2).replace(".", ",")}`;
 
+/**
+ * Jogo completo (01/01/2027, migração 0045): a conta joga sem vencimento. No banco, o "até quando" dela
+ * (subscriptions.paid_until) é uma data que não chega.
+ */
+export const isFull = (until: string | null | undefined): boolean => !!until && Date.parse(until) >= Date.UTC(2200, 0, 1);
+/** Quem já tinha pago a assinatura ganhou o jogo completo com esta data (subscriptions.full_at). */
+export const FULL_SWAP = Date.parse("2027-01-01T00:00:00-03:00");
+
 export type Plan = "MENSAL" | "ANUAL";
 export const PLANS: Record<Plan, { price: number; days: number; label: string; name: string }> = {
   MENSAL: { price: PRICE, days: PERIOD_DAYS, label: PRICE_LABEL, name: "mensal" },

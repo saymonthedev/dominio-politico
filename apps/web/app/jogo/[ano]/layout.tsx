@@ -50,7 +50,8 @@ export default async function GameLayout({ children, params }: { children: React
   const paidUntil = sub?.until ?? null;
   const paidActive = !!paidUntil && Date.parse(paidUntil) > Date.now();
   const daysLeft = paidActive ? Math.ceil((Date.parse(paidUntil!) - Date.now()) / 86_400_000) : 0;
-  const counted = paywallOn() && paidActive && !!user && !isExempt(user.id);
+  const full = !!sub?.full;
+  const counted = paywallOn() && paidActive && !full && !!user && !isExempt(user.id);
   const renewSoon = counted && !sub?.trial && daysLeft <= 3;
   // teste grátis de conta nova: quanto falta, no topo de todas as telas do jogo
   const trialLeft = counted && sub?.trial ? Math.max(1, Math.ceil((Date.parse(paidUntil!) - Date.now()) / 60_000)) : 0;
@@ -115,7 +116,7 @@ export default async function GameLayout({ children, params }: { children: React
             openInvites={invites}
             items={((recentQ.data ?? []) as NotificationRow[]).map((n) => ({ id: n.id, title: genderize(n.title, g), body: genderize(n.body, g), date: n.game_date, link: n.link, unread: !n.read_at }))}
           />
-          <UserMenu initials={initials(me.person.name)} avatar={avatar} />
+          <UserMenu initials={initials(me.person.name)} avatar={avatar} full={full} />
         </div>
         <MobileStatus year={year} energy={vitals.energy} money={vitals.money} reputation={vitals.reputation} stage={vitals.stage} approval={vitals.approval} fatigue={vitals.fatigue} />
       </header>
@@ -123,7 +124,8 @@ export default async function GameLayout({ children, params }: { children: React
         <GameSidebar
           year={year}
           badges={{ "/notificacoes": unread, "": invites.length }}
-          paidUntil={paidActive && !sub?.trial ? fmtDay(paidUntil!) : null}
+          paidUntil={paidActive && !sub?.trial && !full ? fmtDay(paidUntil!) : null}
+          full={full}
           profile={{
             name: me.person.name,
             stage: stageTitle(me.person.stage, g),
@@ -151,7 +153,7 @@ export default async function GameLayout({ children, params }: { children: React
               <span>
                 Teste grátis até {fmtHour(paidUntil!)} ({trialLeft === 1 ? "falta 1 minuto" : `faltam ${trialLeft} minutos`}). Gostou? Assine por {PRICE_LABEL} por mês para continuar: seu personagem e seu mundo seguem do jeito que você deixar.
               </span>
-              <a href="/assinar">Assinar</a>
+              <a href="/comprar">Assinar</a>
             </p>
           )}
           {renewSoon && (
@@ -160,7 +162,7 @@ export default async function GameLayout({ children, params }: { children: React
               <span>
                 Seus dias de jogo acabam {daysLeft <= 1 ? "em menos de 1 dia" : `em ${daysLeft} dias`} ({fmtDay(paidUntil!)}). Assine ou renove para seguir jogando sem parar: os 30 dias somam ao que falta.
               </span>
-              <a href="/assinar">Continuar por {PRICE_LABEL}</a>
+              <a href="/comprar">Continuar por {PRICE_LABEL}</a>
             </p>
           )}
           {children}

@@ -4,7 +4,8 @@ import { usePopover } from "../a11y";
 import { AvatarSvg } from "../Avatar";
 import { Icon } from "../Icon";
 
-export function UserMenu({ initials, avatar }: { initials: string; avatar?: string | null }) {
+/** `full`: a conta tem o jogo completo (os 7 dias por convite não servem para ela). */
+export function UserMenu({ initials, avatar, full = false }: { initials: string; avatar?: string | null; full?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -39,7 +40,7 @@ export function UserMenu({ initials, avatar }: { initials: string; avatar?: stri
             <Icon name="user" size={16} /> Minha conta
           </a>
           <a href="/conta#convite" role="menuitem">
-            <Icon name="gift" size={16} /> Convidar amigos (ganhe 7 dias)
+            <Icon name="gift" size={16} /> {full ? "Convidar amigos" : "Convidar amigos (ganhe 7 dias)"}
           </a>
           <a href="/manual" role="menuitem">
             <Icon name="book" size={16} /> Manual
@@ -47,8 +48,8 @@ export function UserMenu({ initials, avatar }: { initials: string; avatar?: stri
           <a href="/glossario" role="menuitem">
             <Icon name="info" size={16} /> Glossário
           </a>
-          <a href="/assinar" role="menuitem">
-            <Icon name="heart" size={16} /> Assinatura
+          <a href="/comprar" role="menuitem">
+            <Icon name="heart" size={16} /> {full ? "Jogo completo" : "Assinatura"}
           </a>
           <form action="/sair" method="post" role="none">
             <button type="submit" role="menuitem">

@@ -83,8 +83,20 @@ function Credit() {
   );
 }
 
-/** `paidUntil`: até quando a assinatura vale (formatado), para o agradecimento no fim do menu. */
-export function GameSidebar({ year, profile: initial, badges, paidUntil = null }: { year: number; profile: SideProfile; badges: Record<string, number>; paidUntil?: string | null }) {
+/** `paidUntil`: até quando a conta pode jogar (formatado), e `full`: se tem o jogo completo, para o agradecimento no fim do menu. */
+export function GameSidebar({
+  year,
+  profile: initial,
+  badges,
+  paidUntil = null,
+  full = false,
+}: {
+  year: number;
+  profile: SideProfile;
+  badges: Record<string, number>;
+  paidUntil?: string | null;
+  full?: boolean;
+}) {
   // no meio do "passar o tempo", cada decisão já atualiza os números (sem esperar o período acabar)
   const live = useLiveVitals(initial);
   const profile: SideProfile = live ? { ...initial, stage: live.stage, energy: live.energy, money: live.money, reputation: live.reputation, attrs: live.attrs } : initial;
@@ -230,7 +242,7 @@ export function GameSidebar({ year, profile: initial, badges, paidUntil = null }
             );
           })}
         </nav>
-        <ThanksCard until={paidUntil} />
+        <ThanksCard until={paidUntil} full={full} />
         <Credit />
       </aside>
 
@@ -258,7 +270,7 @@ export function GameSidebar({ year, profile: initial, badges, paidUntil = null }
                   <div className="gmore__grid">{g.items.map((it) => link(it, "gmore__item"))}</div>
                 </div>
               ))}
-              <ThanksCard until={paidUntil} />
+              <ThanksCard until={paidUntil} full={full} />
               <Credit />
             </div>
           )}

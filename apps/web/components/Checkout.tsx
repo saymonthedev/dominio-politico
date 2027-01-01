@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import { checkPix, startPix } from "@/app/assinar/actions";
+import { checkPix, startPix } from "@/app/comprar/actions";
 import type { PixCharge } from "@/lib/payments";
-import { PLANS, type Plan } from "@/lib/price";
+import { isFull, PLANS, type Plan } from "@/lib/price";
 import { fmtDay } from "@/lib/format";
 import { Button } from "./forms";
 import { Icon } from "./Icon";
@@ -103,7 +103,7 @@ export function Checkout({ renew }: { renew: boolean }) {
         <h2>Pagamento confirmado!</h2>
         <p>
           Muito obrigado por apoiar o Domínio Político. É a sua assinatura que mantém os servidores no ar e o jogo crescendo.
-          {until ? ` Sua assinatura vale até ${fmtDay(until)}.` : ""}
+          {isFull(until) ? " Sua conta agora tem o jogo completo, sem vencimento." : until ? ` Sua assinatura vale até ${fmtDay(until)}.` : ""}
         </p>
         <a className="ui-btn ui-btn--gold" href="/jogo">
           <Icon name="play" size={16} /> <span>Ir para o jogo</span>

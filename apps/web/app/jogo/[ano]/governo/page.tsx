@@ -11,7 +11,7 @@ import { PartyChip } from "@/components/ui";
 import { actionsFor } from "@/lib/actions-view";
 import { fmtDate, fmtPct } from "@/lib/format";
 import { daysBetween } from "@/lib/game-view";
-import { getParties, getSession, partyMap, playerState, requireMe } from "@/lib/game";
+import { getParties, getSession, mySubscription, partyMap, playerState, requireMe } from "@/lib/game";
 import { photoOf } from "@/lib/photos";
 import { citiesFor } from "@/lib/sim";
 
@@ -96,7 +96,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const myVice = active ? viceOf(state, active) : null;
   const line = presidentialLine(state);
   // quem tem cargo (ou ganhou a eleição) compartilha o mandato, com o link de convite da conta
-  const code = meNow.office_code || active ? await sb.rpc("referral_code").then((r) => (typeof r.data === "string" ? r.data : null)) : null;
+  const [code, sub] =
+    meNow.office_code || active
+      ? await Promise.all([sb.rpc("referral_code").then((r) => (typeof r.data === "string" ? r.data : null)), mySubscription()])
+      : [null, null];
   const shareBase = code ? careerShare(state, meNow, year) : null;
   const sp = code && shareBase ? sharePack(code, shareBase.card, shareBase.text) : null;
   const story = me.state.story;
@@ -108,7 +111,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <>
       <GameHeader kicker="O país" icon="landmark" title="Governo e Congresso" lede={portfolio ? "A sua pasta no governo, quem comanda o país e o que está em votação." : "Quem governa, a força da base na Câmara e o que está em votação. Com mandato, é aqui que você vota, propõe e fiscaliza."}>
-        {sp && <ShareButton share={{ link: sp.link, text: sp.text, story: sp.story }} label="Compartilhar meu mandato" tone="gold" />}
+        {sp && <ShareButton share={{ link: sp.link, text: sp.text, story: sp.story }} full={!!sub?.full} label="Compartilhar meu mandato" tone="gold" />}
       </GameHeader>
 
       <div className="kpis mb">

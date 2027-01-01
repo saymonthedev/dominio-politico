@@ -5,9 +5,10 @@ import { ShareDialog, type ShareData } from "./ShareButton";
 
 /**
  * Convide amigos (Minha conta): o link à vista com cópia em um toque, WhatsApp, o cartão para o
- * story e como funciona. Os números aparecem quando alguém já entrou pelo link.
+ * story e como funciona. Os números aparecem quando alguém já entrou pelo link. Quem tem o jogo
+ * completo (`full`) não precisa dos 7 dias: o cartão chama os amigos para o mesmo mundo.
  */
-export function InviteCard({ share, invited, rewarded, trial }: { share: ShareData; invited: number; rewarded: number; trial: string }) {
+export function InviteCard({ share, invited, rewarded, trial, full }: { share: ShareData; invited: number; rewarded: number; trial: string; full: boolean }) {
   const [dialog, setDialog] = useState(false);
   const [copied, setCopied] = useState(false);
   const shortLink = share.link.replace(/^https?:\/\//, "").replace(/\?.*$/, "");
@@ -29,9 +30,21 @@ export function InviteCard({ share, invited, rewarded, trial }: { share: ShareDa
             <Icon name="gift" size={15} /> Convide amigos
           </span>
           <h2 className="ivc__title" id="ivc-title">
-            Ganhe <em>7 dias de jogo</em> por amigo
+            {full ? (
+              <>
+                Jogue <em>com os seus amigos</em>
+              </>
+            ) : (
+              <>
+                Ganhe <em>7 dias de jogo</em> por amigo
+              </>
+            )}
           </h2>
-          <p className="ivc__lead">Seu amigo cria a conta pelo seu link e joga {trial} grátis. Quando ele assinar, os 7 dias entram na sua assinatura na hora.</p>
+          <p className="ivc__lead">
+            {full
+              ? `Seu amigo cria a conta pelo seu link e joga ${trial} grátis. No mundo compartilhado, vocês vivem no mesmo Brasil e podem até disputar a mesma eleição.`
+              : `Seu amigo cria a conta pelo seu link e joga ${trial} grátis. Quando ele assinar, os 7 dias entram na sua assinatura na hora.`}
+          </p>
 
           <div className="ivc__link">
             <Icon name="link" size={16} />
@@ -63,7 +76,7 @@ export function InviteCard({ share, invited, rewarded, trial }: { share: ShareDa
             </li>
             <li>
               <b>3</b>
-              <span>Ele assina e você ganha 7 dias</span>
+              <span>{full ? "Escolham o mesmo ano, no mundo compartilhado" : "Ele assina e você ganha 7 dias"}</span>
             </li>
           </ol>
 
@@ -77,10 +90,12 @@ export function InviteCard({ share, invited, rewarded, trial }: { share: ShareDa
                 <b className="mono">{rewarded}</b>
                 <span>{rewarded === 1 ? "assinou" : "assinaram"}</span>
               </div>
-              <div>
-                <b className="mono">{rewarded * 7}</b>
-                <span>dias ganhos</span>
-              </div>
+              {!full && (
+                <div>
+                  <b className="mono">{rewarded * 7}</b>
+                  <span>dias ganhos</span>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -92,7 +107,7 @@ export function InviteCard({ share, invited, rewarded, trial }: { share: ShareDa
         </button>
       </section>
       {/* fora do cartão: a janela usa as cores do tema, não as do cartão */}
-      {dialog && <ShareDialog share={share} title="Seu cartão de convite" onClose={() => setDialog(false)} />}
+      {dialog && <ShareDialog share={share} full={full} title="Seu cartão de convite" onClose={() => setDialog(false)} />}
     </>
   );
 }

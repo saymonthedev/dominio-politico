@@ -16,7 +16,7 @@ import { PartyChip, STAGE_LABEL } from "@/components/ui";
 import { actionsFor } from "@/lib/actions-view";
 import { fmtDate, fmtMoney } from "@/lib/format";
 import { careerSteps } from "@/lib/game-view";
-import { getParties, getSession, partyMap, playerState, requireMe } from "@/lib/game";
+import { getParties, getSession, mySubscription, partyMap, playerState, requireMe } from "@/lib/game";
 import { citiesFor } from "@/lib/sim";
 
 const EVENT_LABEL: Record<string, string> = {
@@ -57,7 +57,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   ]);
   const pm = partyMap(parties);
   // cartão para compartilhar a carreira, com o link de convite da conta
-  const code = await sb.rpc("referral_code").then((r) => (typeof r.data === "string" ? r.data : null));
+  const [code, sub] = await Promise.all([sb.rpc("referral_code").then((r) => (typeof r.data === "string" ? r.data : null)), mySubscription()]);
   const meShare = state.t.persons.get(me.person.id) ?? me.person;
   const shareBase = code ? careerShare(state, meShare, year) : null;
   const sp = code && shareBase ? sharePack(code, shareBase.card, shareBase.text) : null;
@@ -99,7 +99,7 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
   return (
     <>
       <GameHeader kicker="Você" icon="user" title="Minha carreira" lede="Seu personagem, suas ações e o caminho até o próximo degrau. Cada ação gasta energia; passe o tempo no Painel para recuperar.">
-        {share && <ShareButton share={share} label="Compartilhar minha carreira" tone="gold" />}
+        {share && <ShareButton share={share} full={!!sub?.full} label="Compartilhar minha carreira" tone="gold" />}
       </GameHeader>
 
       <Panel className="mb">

@@ -47,7 +47,7 @@ async function readSession(request: NextRequest): Promise<Reading> {
 
 /*
  * Assinatura (R$ 3,50 por mês, com 1 hora grátis para conta nova): só as telas e os dados do jogo exigem; a conta, o admin e a página de
- * assinar ficam abertos. Liga só com a chave do Mercado Pago (sem ela, ninguém teria como pagar) e
+ * pagamento ficam abertos. Liga só com a chave do Mercado Pago (sem ela, ninguém teria como pagar) e
  * não vale para as contas do admin. Quem pagou recebe um cookie assinado com a data até quando a
  * assinatura vale: as próximas visitas passam sem ir ao banco até essa data (ou por 7 dias).
  */
@@ -86,8 +86,10 @@ async function access(request: NextRequest, sb: Supabase, uid: string): Promise<
     until = t.data ? Date.parse(t.data as string) : 0;
   }
   if (!(until > Date.now())) return { ok: false };
-  const payload = `${uid}.${until}`;
-  return { ok: true, pass: { value: `${payload}.${await sign(payload)}`, maxAge: Math.max(60, Math.min(7 * 86_400, Math.floor((until - Date.now()) / 1000))) } };
+  // no máximo 7 dias: o jogo completo não vence, mas uma compra devolvida não pode deixar um passe eterno
+  const end = Math.min(until, Date.now() + 7 * 86_400_000);
+  const payload = `${uid}.${end}`;
+  return { ok: true, pass: { value: `${payload}.${await sign(payload)}`, maxAge: Math.max(60, Math.floor((end - Date.now()) / 1000)) } };
 }
 
 function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
@@ -130,7 +132,7 @@ export async function middleware(request: NextRequest) {
   }
   const path = request.nextUrl.pathname;
   let response: NextResponse;
-  if ((path.startsWith("/jogo") || path.startsWith("/conta") || path === "/assinar") && !claims?.sub) {
+  if ((path.startsWith("/jogo") || path.startsWith("/conta") || path === "/comprar") && !claims?.sub) {
     const url = request.nextUrl.clone();
     url.pathname = "/entrar";
     url.search = "";
@@ -143,7 +145,7 @@ export async function middleware(request: NextRequest) {
       if (ok.pass) response.cookies.set(PASS, ok.pass.value, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: ok.pass.maxAge });
     } else {
       const url = request.nextUrl.clone();
-      url.pathname = "/assinar";
+      url.pathname = "/comprar";
       url.search = "";
       response = NextResponse.redirect(url);
     }
@@ -156,5 +158,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/jogo/:path*", "/conta/:path*", "/admin/:path*", "/assinar", "/presente", "/api/meus-dados", "/api/mundo/:path*", "/redefinir-senha"],
+  matcher: ["/jogo/:path*", "/conta/:path*", "/admin/:path*", "/comprar", "/presente", "/api/meus-dados", "/api/mundo/:path*", "/redefinir-senha"],
 };

@@ -5,7 +5,7 @@ import { DeleteAccount } from "@/components/DeleteAccount";
 import { Checkbox, FormMessage, SubmitButton } from "@/components/forms";
 import { Icon } from "@/components/Icon";
 import { AppHeader, Footer, PageHero } from "@/components/SiteChrome";
-import { getSession, myCharacters } from "@/lib/game";
+import { getSession, myCharacters, mySubscription } from "@/lib/game";
 import { fmtDate } from "@/lib/format";
 import { deleteMyWorld } from "@/app/jogo/actions";
 import { modeOfWorld, yearOfWorld } from "@/lib/sim";
@@ -27,7 +27,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const email = user.email ?? "";
   const own = chars.filter((c) => modeOfWorld(c.world_id) !== "SHARED");
   // convite de amigos: o código da conta e quantos amigos já vieram e assinaram
-  const [codeQ, statsQ] = await Promise.all([sb.rpc("referral_code"), sb.rpc("referral_stats")]);
+  const [codeQ, statsQ, sub] = await Promise.all([sb.rpc("referral_code"), sb.rpc("referral_stats"), mySubscription()]);
+  const full = !!sub?.full;
   const code = typeof codeQ.data === "string" ? codeQ.data : null;
   const stats = (statsQ.data as { invited?: number; rewarded?: number } | null) ?? {};
   // o nome do personagem vai no cartão (o ativo, se houver); busca pela chave da tabela (mundo e id)
@@ -73,7 +74,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
             </a>
           </section>
 
-          {invite && <InviteCard share={{ link: invite.link, text: invite.text, story: invite.story }} invited={stats.invited ?? 0} rewarded={stats.rewarded ?? 0} trial={TRIAL_LABEL} />}
+          {invite && <InviteCard share={{ link: invite.link, text: invite.text, story: invite.story }} invited={stats.invited ?? 0} rewarded={stats.rewarded ?? 0} trial={TRIAL_LABEL} full={full} />}
 
           {own.map((c) => (
             <section key={c.world_id} className="account-card account-card--form danger">
@@ -136,7 +137,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
               <span className="ico"><Icon name="trash" size={20} /></span>
               <div>
                 <h2>Excluir conta</h2>
-                <p>Personagens aposentados sem evento negativo, dados privados apagados e conta de acesso removida.</p>
+                <p>
+                  Personagens aposentados sem evento negativo, dados privados apagados e conta de acesso removida.
+                  {full && " O jogo completo vai junto com a conta."}
+                </p>
               </div>
             </header>
             <DeleteAccount />

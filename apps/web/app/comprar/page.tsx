@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = pageMeta({
   title: "Assinatura",
-  path: "/assinar",
+  path: "/comprar",
   description:
     `Assine o Domínio Político por ${PRICE_LABEL} por mês ou ${ANNUAL_LABEL} por ano, com Pix. O acesso libera na hora.`,
   index: false,
@@ -23,24 +23,38 @@ export const metadata = pageMeta({
 /** Assinatura mensal: situação da conta, o que inclui e o pagamento por Pix. */
 export default async function Page() {
   const { user } = await getSession();
-  if (!user) redirect("/entrar?next=/assinar");
+  if (!user) redirect("/entrar?next=/comprar");
   const on = paywallOn();
   const exempt = isExempt(user.id);
   const sub = await mySubscription();
   const paidUntil = sub?.until ?? null;
   const trial = !!sub?.trial;
+  const full = !!sub?.full;
   const active = !!paidUntil && Date.parse(paidUntil) > Date.now();
 
   return (
     <ContentPage
-      kicker="Assinatura"
-      title="Assine o Domínio Político"
-      lede={`${PRICE_LABEL} por mês ou ${ANNUAL_LABEL} por ano, por Pix. É a assinatura que mantém os servidores no ar e o jogo crescendo, feito por uma pessoa só.`}
+      kicker={full ? "Jogo completo" : "Assinatura"}
+      title={full ? "O jogo completo é seu" : "Assine o Domínio Político"}
+      lede={
+        full
+          ? "Sem mensalidade e sem vencimento. Obrigado por apoiar um jogo feito por uma pessoa só."
+          : `${PRICE_LABEL} por mês ou ${ANNUAL_LABEL} por ano, por Pix. É a assinatura que mantém os servidores no ar e o jogo crescendo, feito por uma pessoa só.`
+      }
     >
       <section className="pay">
         <div className="pay__main">
           <GiftNotice />
-          {active && trial ? (
+          {full ? (
+            <p className="pay__state is-ok">
+              <Icon name="check" size={18} />
+              <span>
+                Sua conta tem o <b>jogo completo</b>.{" "}
+                {sub?.upgraded ? "Você já tinha pago a assinatura, então não paga mais nada." : "Não há mais nada a pagar."}{" "}
+                <a href="/jogo">Ir para o jogo</a>
+              </span>
+            </p>
+          ) : active && trial ? (
             <p className="pay__state is-ok">
               <Icon name="clock" size={18} />
               <span>
@@ -92,7 +106,7 @@ export default async function Page() {
             </p>
           )}
 
-          {on && <Checkout renew={active && !trial} />}
+          {on && !full && <Checkout renew={active && !trial} />}
         </div>
 
         <aside className="pay__side" aria-labelledby="pay-side-title">

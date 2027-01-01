@@ -1,5 +1,5 @@
 "use server";
-import { getSession } from "@/lib/game";
+import { getSession, mySubscription } from "@/lib/game";
 import { createPix, paywallOn, syncPayment, type PaymentCheck, type PixCharge } from "@/lib/payments";
 import { isPlan, type Plan } from "@/lib/price";
 import { reportError } from "@/lib/report-error";
@@ -9,6 +9,8 @@ export async function startPix(plan: Plan = "MENSAL"): Promise<{ ok: true; charg
   const { user } = await getSession();
   if (!user?.email) return { ok: false, message: "Entre na sua conta para assinar." };
   if (!paywallOn()) return { ok: false, message: "As assinaturas ainda não abriram." };
+  // pagamento único: quem já tem o jogo completo (comprou em outra aba, por exemplo) não paga de novo
+  if ((await mySubscription())?.full) return { ok: false, message: "Sua conta já tem o jogo completo. Atualize a página para jogar." };
   try {
     if (!isPlan(plan)) return { ok: false, message: "Escolha o plano." };
     return { ok: true, charge: await createPix({ id: user.id, email: user.email }, plan) };

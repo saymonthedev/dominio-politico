@@ -212,6 +212,7 @@ export default async function Page() {
               <Kpi label="Jogando" value={fmtNum(r.active_24h)} note={`nas últimas 24 h · ${r.active_7d} em 7 dias`} />
               <Kpi label="Teste grátis → assinatura" value={pct(r.trials_paid, r.trials)} note={`${r.trials_paid} de ${r.trials} testes`} />
               <Kpi label="Assinantes pagando" value={fmtNum(r.paying)} note={`${r.lapsed_30d} venceram sem renovar em 30 dias · ${r.annual} anuais`} warn={r.lapsed_30d > r.paying / 2} />
+              <Kpi label="Com o jogo completo" value={fmtNum(r.full)} note={`${r.sold} compraram no preço único · os outros já tinham pago a assinatura`} />
               <Kpi label="Receita do mês" value={brl(r.revenue_month)} note={`${brl(r.revenue_30d)} em 30 dias · ${r.payments_30d} pagamentos · ${brl(r.revenue_total)} no total`} />
               <Kpi label="Convites" value={fmtNum(r.referrals)} note={`${r.referrals_rewarded} amigos assinaram (7 dias para quem convidou)`} />
             </div>

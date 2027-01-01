@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Seus mundos" };
 export default async function Page() {
   const { sb } = await getSession();
   const [chars, sub] = await Promise.all([myCharacters(), mySubscription()]);
-  const paidUntil = sub && !sub.trial ? sub.until : null;
+  const paidUntil = sub && !sub.trial && !sub.full ? sub.until : null;
   const details = await Promise.all(
     chars.map(async (c) => {
       const [{ data: p }, { data: w }] = await Promise.all([
@@ -101,8 +101,8 @@ export default async function Page() {
           </div>
         )}
 
-        {/* agradecimento (no lugar do antigo convite para apoiar com Pix), com até quando a assinatura vale */}
-        <ThanksCard variant="wide" until={paidUntil && Date.parse(paidUntil) > Date.now() ? fmtDay(paidUntil) : null} />
+        {/* agradecimento (no lugar do antigo convite para apoiar com Pix), com até quando a conta pode jogar */}
+        <ThanksCard variant="wide" until={paidUntil && Date.parse(paidUntil) > Date.now() ? fmtDay(paidUntil) : null} full={!!sub?.full} />
 
         {ended.length > 0 && (
           <div className="legacy">

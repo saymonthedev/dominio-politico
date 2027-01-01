@@ -14,21 +14,22 @@ export interface ShareData {
 
 /**
  * Compartilhar o jogo (19/11): botão que abre o cartão do jogador pronto para o story e o WhatsApp,
- * com o link de convite. Quem entra pelo link e assina dá 7 dias a quem convidou.
+ * com o link de convite. Quem entra pelo link e assina dá 7 dias a quem convidou (menos a quem tem o
+ * jogo completo, `full`, que não precisa deles).
  */
-export function ShareButton({ share, label = "Compartilhar", tone = "ghost" }: { share: ShareData; label?: string; tone?: "ghost" | "gold" }) {
+export function ShareButton({ share, full, label = "Compartilhar", tone = "ghost" }: { share: ShareData; full: boolean; label?: string; tone?: "ghost" | "gold" }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button type="button" tone={tone} size="sm" icon="share" onClick={() => setOpen(true)}>
         {label}
       </Button>
-      {open && <ShareDialog share={share} onClose={() => setOpen(false)} />}
+      {open && <ShareDialog share={share} full={full} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-export function ShareDialog({ share, onClose, title = "Mostre a sua carreira" }: { share: ShareData; onClose: () => void; title?: string }) {
+export function ShareDialog({ share, full, onClose, title = "Mostre a sua carreira" }: { share: ShareData; full: boolean; onClose: () => void; title?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
@@ -71,7 +72,13 @@ export function ShareDialog({ share, onClose, title = "Mostre a sua carreira" }:
           <div className="sharebox__side">
             <h2 id="share-title">{title}</h2>
             <p className="muted small">
-              Poste o cartão no story ou mande no WhatsApp. <b>A cada amigo que entrar pelo seu link e assinar, você ganha 7 dias de jogo.</b>
+              {full ? (
+                "Poste o cartão no story ou mande no WhatsApp. Quem criar a conta pelo seu link joga de graça para experimentar."
+              ) : (
+                <>
+                  Poste o cartão no story ou mande no WhatsApp. <b>A cada amigo que entrar pelo seu link e assinar, você ganha 7 dias de jogo.</b>
+                </>
+              )}
             </p>
             <div className="sharebox__actions">
               {canShare && (

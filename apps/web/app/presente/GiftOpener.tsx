@@ -57,7 +57,7 @@ export function GiftOpener({ gift, value, endsOn, waiting, got, expired }: GiftO
                 <p>
                   Seu tempo de jogo acabou, mas o presente fica guardado no personagem. Para voltar a jogar, a assinatura é <b>{expired}</b>.
                 </p>
-                <a className="ui-btn ui-btn--gold ui-btn--lg" href="/assinar">
+                <a className="ui-btn ui-btn--gold ui-btn--lg" href="/comprar">
                   <Icon name="play" size={18} /> <span>Voltar a jogar</span>
                 </a>
               </>
