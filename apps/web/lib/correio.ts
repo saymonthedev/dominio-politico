@@ -4,6 +4,7 @@ import { AUTHOR } from "./author";
 import { simSecret, SITE_URL, SUPABASE_KEY, SUPABASE_URL } from "./env";
 import { fmtDay, fmtRound } from "./format";
 import { deliver, MailError } from "./mail";
+import { TRIAL_LABEL } from "./price";
 
 /**
  * Correio dos jogadores (banco: migração 0042): e-mails para muita gente saem de uma fila, um punhado a
@@ -136,6 +137,61 @@ Para não receber mais avisos como este: ${o.leave}`;
   };
 }
 
+/** Para quem já tinha pago a assinatura: a conta ganhou o jogo completo e não paga mais nada (01/01/2027). */
+export function fullGameLetter(o: { name: string | null; email: string; leave: string }): Letter {
+  const link = `${SITE_URL}/jogo`;
+  const invite = `${SITE_URL}/conta#convite`;
+  const subject = "O Domínio Político completo agora é seu";
+  const why = "O Domínio Político não tem mais mensalidade. Como você já tinha pago, sua conta ganhou o jogo completo: não precisa renovar nem pagar de novo.";
+  const back = o.name ? `Seu personagem, ${o.name}, está esperando por você. É só entrar e seguir a carreira.` : "É só entrar, criar um personagem novo e começar a carreira.";
+  const backHtml = o.name ? `Seu personagem, <b>${esc(o.name)}</b>, está esperando por você. É só entrar e seguir a carreira.` : back;
+  const news = "Se faz tempo que você não joga, tem bastante coisa nova: a noite da eleição ao vivo, a disputa pelo comando do partido, e prefeitos e governadores cuidando das obras e da economia de cada lugar.";
+  const friends = "Conhece alguém que ia gostar?";
+  const friendsMore = `quem chega por ele joga ${TRIAL_LABEL} de graça, e vocês podem disputar a mesma eleição.`;
+  const fine = "O jogo completo vale para esta conta, enquanto o Domínio Político estiver no ar.";
+  const p = `margin:0 0 16px;font-size:15px;line-height:25px;color:#3d434e`;
+  const body = `<h1 style="margin:0 0 12px;font-size:26px;line-height:32px;color:#0b1f3a">O jogo completo é seu</h1>
+<p style="${p}">${why}</p>
+<p style="${p}">${backHtml}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 22px;background:#0b1f3a;border-radius:16px">
+<tr><td align="center" style="padding:26px 22px 28px;${FONT}">
+<div style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#d4a53c">Sua conta</div>
+<div style="margin:8px 0 2px;font-size:32px;line-height:38px;font-weight:800;color:#ffffff">Jogo completo</div>
+<div style="margin:0 0 20px;font-size:15px;line-height:22px;font-weight:600;color:#f4d58d">não vence mais</div>
+<a href="${link}" style="display:inline-block;padding:14px 28px;border-radius:12px;background:#d4a53c;color:#0b1f3a;font-size:16px;font-weight:700;text-decoration:none">Entrar no jogo</a>
+</td></tr>
+</table>
+<p style="${p}">${news}</p>
+<p style="${p}">${friends} Mande o <a href="${invite}" style="color:#7d5c0e;font-weight:700">seu link de convite</a>: ${friendsMore}</p>
+<p style="margin:0 0 20px;font-size:15px;line-height:24px;color:#3d434e">Obrigado por apoiar o jogo desde o começo,<br><b style="color:#0b1f3a">Saymon</b>, criador do Domínio Político<br><a href="${AUTHOR.instagram}" style="color:#7d5c0e;text-decoration:none">${AUTHOR.handle}</a></p>
+<p style="margin:0;font-size:13px;line-height:20px;color:#6b7280">${fine}</p>`;
+  const text = `O jogo completo é seu
+
+${why}
+
+${back}
+
+Entrar no jogo: ${link}
+
+${news}
+
+${friends} Mande o seu link de convite (${invite}): ${friendsMore}
+
+Obrigado por apoiar o jogo desde o começo,
+Saymon, criador do Domínio Político (${AUTHOR.handle})
+
+${fine}
+
+--
+Você recebeu este e-mail em ${o.email} porque tem uma conta no Domínio Político.
+Para não receber mais avisos como este: ${o.leave}`;
+  return {
+    subject,
+    html: frame({ title: subject, preheader: "Sem mensalidade e sem vencimento. Você não paga mais nada: é só entrar e jogar.", image: { src: `${SITE_URL}/imagens/jogo-completo.jpg`, alt: "O jogo completo é seu" }, body, email: o.email, leave: o.leave }),
+    text,
+  };
+}
+
 // ---------------------------------------------------------------- fila
 
 interface Queued {
@@ -150,6 +206,7 @@ interface Queued {
 
 function letterFor(m: Queued, leave: string): Letter {
   if (m.template === "presente" && m.params.money && m.params.endsAt) return giftLetter({ money: m.params.money, endsAt: m.params.endsAt, name: m.name, email: m.email, leave });
+  if (m.template === "jogo-completo") return fullGameLetter({ name: m.name, email: m.email, leave });
   throw new MailError(400, "modelo", `modelo de e-mail desconhecido: ${m.template}`);
 }
 
