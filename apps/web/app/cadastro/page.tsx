@@ -31,7 +31,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
             "E-mail e senha. Depois você escolhe o ano em que sua história começa."
           )
         }
-        aside={{ title: <>Comece como cidadão. <em>Chegue ao Planalto</em>.</>, text: `Milite, filie-se, dispute convenções e eleições num país com partidos, eleitos e economia reais no ponto de partida.${paywallOn() ? ` ${TRIAL_LABEL} grátis para experimentar; depois, ${PRICE_LABEL} por mês, por Pix.` : ""}` }}
+        aside={{ title: <>Comece como cidadão. <em>Chegue ao Planalto</em>.</>, text: `Milite, filie-se, dispute convenções e eleições num país com partidos, eleitos e economia reais no ponto de partida.${paywallOn() ? ` ${TRIAL_LABEL} grátis para experimentar; depois, ${PRICE_LABEL} uma vez só, por Pix.` : ""}` }}
         footer={
           <>
             Já tem conta? <a href={`/entrar?next=${encodeURIComponent(target)}`}>Entrar</a>

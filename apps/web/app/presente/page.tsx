@@ -31,7 +31,7 @@ export default async function Page() {
         ) : !gift ? (
           <Closed kicker="Presente" title="Nenhum presente por aqui agora" text="Quando houver um, avisamos no jogo e por e-mail." href="/jogo" cta="Ir para o jogo" icon="play" />
         ) : got.length && !(canOpen && waiting.length) ? (
-          <GiftOpener gift={gift.id} value={fmtRound(gift.money)} endsOn={fmtDay(gift.endsAt)} waiting={[]} got={got} expired={expired ? `${PRICE_LABEL} por mês` : null} />
+          <GiftOpener gift={gift.id} value={fmtRound(gift.money)} endsOn={fmtDay(gift.endsAt)} waiting={[]} got={got} expired={expired ? PRICE_LABEL : null} />
         ) : !gift.mine ? (
           <Closed kicker="Presente de boas festas" title="Este presente é de quem já jogava" text="Ele foi para as contas criadas antes das festas. Sua conta é mais nova, e o próximo presente já conta com você." href="/jogo" cta="Ir para o jogo" icon="play" />
         ) : !gift.open ? (
@@ -39,7 +39,7 @@ export default async function Page() {
         ) : !gift.people.length ? (
           <Closed kicker="Presente de boas festas" title={`Tem ${fmtRound(gift.money)} esperando pelo seu personagem`} text={`É dinheiro do jogo. Crie o seu personagem e volte aqui até ${fmtDay(gift.endsAt)}: o presente cai na conta dele.`} href="/jogo" cta="Criar meu personagem" icon="user" />
         ) : (
-          <GiftOpener gift={gift.id} value={fmtRound(gift.money)} endsOn={fmtDay(gift.endsAt)} waiting={waiting.map((p) => p.name)} got={got} expired={expired ? `${PRICE_LABEL} por mês` : null} />
+          <GiftOpener gift={gift.id} value={fmtRound(gift.money)} endsOn={fmtDay(gift.endsAt)} waiting={waiting.map((p) => p.name)} got={got} expired={expired ? PRICE_LABEL : null} />
         )}
       </main>
       <Footer />

@@ -4,7 +4,7 @@ import { simSecret, SITE_URL } from "./env";
 /**
  * Convite de amigos e cartão de compartilhar (19/11): cada conta tem um código; o link de convite
  * leva para uma página com o cartão do jogador (a prévia do WhatsApp mostra o cartão) e para o
- * cadastro. Quem chega pelo link e assina dá 7 dias a quem convidou (banco: migração 0037).
+ * cadastro. Quem chega pelo link e compra dá 7 dias a quem convidou (banco: migração 0037).
  */
 
 /** Cookie que guarda o convite enquanto a pessoa ainda não criou a conta. */

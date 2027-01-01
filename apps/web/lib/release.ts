@@ -10,7 +10,7 @@ export interface Release {
   items: ReadonlyArray<{ icon: string; text: string }>;
 }
 
-/** Com a assinatura ligada (chave do Mercado Pago na Vercel). */
+/** Com a cobrança ligada (chave do Mercado Pago na Vercel). */
 export const RELEASE: Release = {
   id: "2026-12-31-governar",
   date: "31 de dezembro de 2026",
@@ -28,7 +28,7 @@ export const RELEASE: Release = {
   ],
 };
 
-/** Enquanto a assinatura não liga: as novidades das rodadas (quem já viu não vê de novo). */
+/** Enquanto a cobrança não liga: as novidades das rodadas (quem já viu não vê de novo). */
 export const RELEASE_BEFORE_PAYWALL: Release = {
   id: "2026-11-12-rodadas",
   date: "12 de novembro de 2026",

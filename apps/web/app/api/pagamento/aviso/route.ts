@@ -7,7 +7,7 @@ export const maxDuration = 30;
 
 /**
  * Aviso automático do Mercado Pago (notification_url de cada Pix e/ou webhook do painel): confere o
- * pagamento na API e libera os 30 dias. O aviso só aponta o pagamento; quem decide é a conferência.
+ * pagamento na API e libera o jogo. O aviso só aponta o pagamento; quem decide é a conferência.
  * Erro aqui devolve 500 para o Mercado Pago tentar de novo.
  */
 export async function POST(request: NextRequest) {

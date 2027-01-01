@@ -15,7 +15,7 @@ export interface GiftOpenerProps {
   waiting: string[];
   /** quem já recebeu */
   got: GiftGot[];
-  /** o tempo de jogo da conta acabou: o dinheiro fica no personagem até a assinatura voltar */
+  /** o tempo de jogo da conta acabou: o dinheiro fica no personagem até a conta voltar a jogar (o preço do jogo completo) */
   expired: string | null;
 }
 
@@ -55,7 +55,7 @@ export function GiftOpener({ gift, value, endsOn, waiting, got, expired }: GiftO
             {expired ? (
               <>
                 <p>
-                  Seu tempo de jogo acabou, mas o presente fica guardado no personagem. Para voltar a jogar, a assinatura é <b>{expired}</b>.
+                  Seu tempo de jogo acabou, mas o presente fica guardado no personagem. O jogo completo custa <b>{expired}</b>, uma vez só.
                 </p>
                 <a className="ui-btn ui-btn--gold ui-btn--lg" href="/comprar">
                   <Icon name="play" size={18} /> <span>Voltar a jogar</span>

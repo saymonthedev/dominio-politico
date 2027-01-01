@@ -8,7 +8,7 @@ import { Icon } from "@/components/Icon";
 import { Footer, PublicHeader } from "@/components/SiteChrome";
 import { StartTrack } from "@/components/StartTrack";
 import { brazilUfPaths } from "@/lib/geo-paths";
-import { ANNUAL_LABEL, paywallOn, PERIOD_DAYS, PRICE, PRICE_LABEL } from "@/lib/payments";
+import { paywallOn, PRICE, PRICE_LABEL } from "@/lib/payments";
 import { homeMeta } from "@/lib/seo";
 import { START_POINTS } from "@/lib/startpoints";
 import { TRIAL_LABEL } from "@/lib/price";
@@ -53,7 +53,7 @@ const FAQ = [
   },
   {
     q: "Quanto custa?",
-    a: `Conta nova joga ${TRIAL_LABEL} de graça para experimentar, contada da primeira vez que entra no jogo. Depois, a assinatura é ${PRICE_LABEL} por mês (${PERIOD_DAYS} dias) ou ${ANNUAL_LABEL} por ano (365 dias), paga por Pix, sem renovação automática. E quem convida amigos ganha 7 dias de jogo por amigo que assinar.`,
+    a: `Conta nova joga ${TRIAL_LABEL} de graça para experimentar, contada da primeira vez que entra no jogo. Depois, o jogo completo custa ${PRICE_LABEL}, pago uma vez só, por Pix: sem mensalidade, sem renovação, e o acesso não vence enquanto o jogo estiver no ar. E quem convida amigos ganha 7 dias de jogo por amigo que comprar.`,
   },
   {
     q: "Dá para jogar no celular?",
@@ -145,11 +145,11 @@ const JSON_LD = [
     applicationCategory: "Game",
     operatingSystem: "Web",
     inLanguage: "pt-BR",
-    // assinatura mensal por Pix (sem a chave do Mercado Pago, o jogo fica aberto)
+    // pagamento único por Pix (sem a chave do Mercado Pago, o jogo fica aberto)
     playMode: ["SinglePlayer", "MultiPlayer"],
     isAccessibleForFree: !paywallOn(),
     offers: paywallOn()
-      ? { "@type": "Offer", price: PRICE.toFixed(2), priceCurrency: "BRL", description: `Conta nova joga ${TRIAL_LABEL} grátis; depois, assinatura de ${PRICE_LABEL} por ${PERIOD_DAYS} dias de jogo, paga por Pix, sem renovação automática` }
+      ? { "@type": "Offer", price: PRICE.toFixed(2), priceCurrency: "BRL", description: `Conta nova joga ${TRIAL_LABEL} grátis; depois, o jogo completo por ${PRICE_LABEL}, pago uma vez só, por Pix, sem mensalidade` }
       : { "@type": "Offer", price: "0", priceCurrency: "BRL" },
     image: [SHARE_IMAGE, { "@type": "ImageObject", url: `${SITE_URL}${SHOTS[0].src}`, width: SHOTS[0].width, height: SHOTS[0].height, caption: SHOTS[0].alt }],
     screenshot: SHOTS.map((x) => ({ "@type": "ImageObject", url: `${SITE_URL}${x.src}`, width: x.width, height: x.height, caption: x.alt })),
@@ -207,7 +207,7 @@ export default function Home() {
             </div>
             {paywallOn() && (
               <p className="hero-price">
-                Experimente <b>{TRIAL_LABEL} grátis</b>. Depois, <b>{PRICE_LABEL} por mês</b>, por Pix, sem renovação automática. 16+.
+                Experimente <b>{TRIAL_LABEL} grátis</b>. Depois, <b>{PRICE_LABEL} uma vez só</b>, por Pix, sem mensalidade. 16+.
               </p>
             )}
             <div className="hero-facts">
@@ -246,7 +246,7 @@ export default function Home() {
             <div className="shots__cta">
               <div className="section-kicker">Experimente</div>
               <h3>{paywallOn() ? `${TRIAL_LABEL} grátis` : "Jogue agora"}</h3>
-              <p>{paywallOn() ? `Crie a conta e jogue ${TRIAL_LABEL} de graça. Depois, ${PRICE_LABEL} por mês, por Pix.` : "Crie a conta e comece como cidadão."}</p>
+              <p>{paywallOn() ? `Crie a conta e jogue ${TRIAL_LABEL} de graça. Depois, ${PRICE_LABEL} uma vez só, por Pix.` : "Crie a conta e comece como cidadão."}</p>
               <AuthLink className="btn gold" href={startHref()} authHref={playHref()} authChildren="Ir para meus mundos">
                 Criar conta
               </AuthLink>
@@ -340,7 +340,7 @@ export default function Home() {
         <div className="cta-band">
           <div>
             <h2>A próxima eleição já está no calendário.</h2>
-            <p>Crie sua conta, escolha o ano e comece como cidadão. {paywallOn() ? `${TRIAL_LABEL} grátis, depois ${PRICE_LABEL} por mês, por Pix` : "Gratuito"}, 16+.</p>
+            <p>Crie sua conta, escolha o ano e comece como cidadão. {paywallOn() ? `${TRIAL_LABEL} grátis, depois ${PRICE_LABEL} uma vez só, por Pix` : "Gratuito"}, 16+.</p>
           </div>
           <AuthLink className="btn" href={startHref()} authHref={playHref()} authChildren="Ir para meus mundos">
             Criar conta

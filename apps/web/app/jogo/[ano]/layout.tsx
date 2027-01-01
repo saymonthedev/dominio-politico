@@ -46,13 +46,13 @@ export default async function GameLayout({ children, params }: { children: React
     sb.rpc("suggestion_popups"),
   ]);
   const popups = (popupsQ.data as SuggestionPopups | null) ?? { news: [], mine: [] };
-  // assinatura: a data vai para o agradecimento do menu; faltando 3 dias ou menos, aviso no topo
+  // dias de jogo (convite): a data vai para o agradecimento do menu; faltando 3 dias ou menos, aviso no topo
   const paidUntil = sub?.until ?? null;
   const paidActive = !!paidUntil && Date.parse(paidUntil) > Date.now();
   const daysLeft = paidActive ? Math.ceil((Date.parse(paidUntil!) - Date.now()) / 86_400_000) : 0;
   const full = !!sub?.full;
   const counted = paywallOn() && paidActive && !full && !!user && !isExempt(user.id);
-  const renewSoon = counted && !sub?.trial && daysLeft <= 3;
+  const endsSoon = counted && !sub?.trial && daysLeft <= 3;
   // teste grátis de conta nova: quanto falta, no topo de todas as telas do jogo
   const trialLeft = counted && sub?.trial ? Math.max(1, Math.ceil((Date.parse(paidUntil!) - Date.now()) / 60_000)) : 0;
   const unread = unreadQ.count ?? 0;
@@ -151,18 +151,18 @@ export default async function GameLayout({ children, params }: { children: React
             <p className="paynote" role="note">
               <Icon name="clock" size={16} />
               <span>
-                Teste grátis até {fmtHour(paidUntil!)} ({trialLeft === 1 ? "falta 1 minuto" : `faltam ${trialLeft} minutos`}). Gostou? Assine por {PRICE_LABEL} por mês para continuar: seu personagem e seu mundo seguem do jeito que você deixar.
+                Teste grátis até {fmtHour(paidUntil!)} ({trialLeft === 1 ? "falta 1 minuto" : `faltam ${trialLeft} minutos`}). Gostou? O jogo completo custa {PRICE_LABEL}, uma vez só, e seu personagem segue de onde você parar.
               </span>
-              <a href="/comprar">Assinar</a>
+              <a href="/comprar">Comprar</a>
             </p>
           )}
-          {renewSoon && (
+          {endsSoon && (
             <p className="paynote" role="note">
               <Icon name="clock" size={16} />
               <span>
-                Seus dias de jogo acabam {daysLeft <= 1 ? "em menos de 1 dia" : `em ${daysLeft} dias`} ({fmtDay(paidUntil!)}). Assine ou renove para seguir jogando sem parar: os 30 dias somam ao que falta.
+                Seus dias de jogo acabam {daysLeft <= 1 ? "em menos de 1 dia" : `em ${daysLeft} dias`} ({fmtDay(paidUntil!)}). Com o jogo completo, eles não acabam mais: {PRICE_LABEL}, uma vez só.
               </span>
-              <a href="/comprar">Continuar por {PRICE_LABEL}</a>
+              <a href="/comprar">Comprar</a>
             </p>
           )}
           {children}

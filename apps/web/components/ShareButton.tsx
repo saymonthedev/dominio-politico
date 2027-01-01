@@ -14,7 +14,7 @@ export interface ShareData {
 
 /**
  * Compartilhar o jogo (19/11): botão que abre o cartão do jogador pronto para o story e o WhatsApp,
- * com o link de convite. Quem entra pelo link e assina dá 7 dias a quem convidou (menos a quem tem o
+ * com o link de convite. Quem entra pelo link e compra dá 7 dias a quem convidou (menos a quem tem o
  * jogo completo, `full`, que não precisa deles).
  */
 export function ShareButton({ share, full, label = "Compartilhar", tone = "ghost" }: { share: ShareData; full: boolean; label?: string; tone?: "ghost" | "gold" }) {
@@ -76,7 +76,7 @@ export function ShareDialog({ share, full, onClose, title = "Mostre a sua carrei
                 "Poste o cartão no story ou mande no WhatsApp. Quem criar a conta pelo seu link joga de graça para experimentar."
               ) : (
                 <>
-                  Poste o cartão no story ou mande no WhatsApp. <b>A cada amigo que entrar pelo seu link e assinar, você ganha 7 dias de jogo.</b>
+                  Poste o cartão no story ou mande no WhatsApp. <b>A cada amigo que entrar pelo seu link e comprar o jogo, você ganha 7 dias.</b>
                 </>
               )}
             </p>

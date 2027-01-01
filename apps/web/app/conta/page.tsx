@@ -26,7 +26,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const chars = await myCharacters();
   const email = user.email ?? "";
   const own = chars.filter((c) => modeOfWorld(c.world_id) !== "SHARED");
-  // convite de amigos: o código da conta e quantos amigos já vieram e assinaram
+  // convite de amigos: o código da conta e quantos amigos já vieram e compraram
   const [codeQ, statsQ, sub] = await Promise.all([sb.rpc("referral_code"), sb.rpc("referral_stats"), mySubscription()]);
   const full = !!sub?.full;
   const code = typeof codeQ.data === "string" ? codeQ.data : null;

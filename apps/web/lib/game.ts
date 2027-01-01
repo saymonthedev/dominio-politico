@@ -63,19 +63,19 @@ export interface MySubscription {
   upgraded: boolean;
 }
 
-/** Assinatura da conta (null: nunca assinou nem começou o teste grátis). */
+/** O acesso da conta (null: nunca pagou nem começou o teste grátis). */
 export const mySubscription = cache(async (): Promise<MySubscription | null> => {
   const { sb, user } = await getSession();
   if (!user) return null;
   const { data } = await sb.from("subscriptions").select("paid_until, trial_at, full_at").eq("user_id", user.id).maybeSingle();
   const row = data as { paid_until: string; trial_at: string | null; full_at: string | null } | null;
   if (!row) return null;
-  // cada pagamento soma 30 dias: passou da hora do teste, é assinatura de verdade
+  // passou da hora do teste: ganhou dias por convite ou comprou
   const trial = !!row.trial_at && Date.parse(row.paid_until) <= Date.parse(row.trial_at) + (TRIAL_MINUTES + 1) * 60_000;
   return { until: row.paid_until, trial, full: isFull(row.paid_until), upgraded: !!row.full_at && Date.parse(row.full_at) <= FULL_SWAP };
 });
 
-/** Até quando a assinatura da conta vale (null: nunca assinou). */
+/** Até quando a conta pode jogar (null: nunca pagou nem começou o teste grátis). */
 export const myPaidUntil = cache(async (): Promise<string | null> => (await mySubscription())?.until ?? null);
 
 export const getWorld = cache(async (year: number): Promise<PublicWorld | null> => {

@@ -20,7 +20,7 @@ export default function Page() {
               { icon: "download", title: "Controle total", text: "Exporte ou apague seus dados quando quiser." },
             ]}
           />
-          <UpdatedAt date="30/12/2026" version="1.3" />
+          <UpdatedAt date="01/01/2027" version="1.4" />
         </>
       }
       sections={[
@@ -49,11 +49,11 @@ export default function Page() {
                 },
                 {
                   icon: "coins",
-                  what: "Assinatura e pagamentos",
-                  examples: "Até quando a assinatura vale e, de cada Pix, o número no Mercado Pago, o valor, a situação e as datas. O e-mail da conta vai ao Mercado Pago para gerar o Pix",
+                  what: "Compra e pagamentos",
+                  examples: "Se a conta tem o jogo completo ou até quando pode jogar e, de cada Pix, o número no Mercado Pago, o valor, a situação e as datas. O e-mail da conta vai ao Mercado Pago para gerar o Pix",
                   why: "Liberar o acesso pago, conferir os pagamentos e fazer devoluções",
                   basis: "Execução de contrato (art. 7º, V) e cumprimento de obrigação legal (art. 7º, II)",
-                  keep: "A assinatura, enquanto a conta existir; os pagamentos, sem vínculo com a conta depois de apagada",
+                  keep: "O acesso, enquanto a conta existir; os pagamentos, sem vínculo com a conta depois de apagada",
                 },
                 {
                   icon: "sparkle",
@@ -66,7 +66,7 @@ export default function Page() {
                 {
                   icon: "cookie",
                   what: "Cookie de sessão",
-                  examples: "Token de autenticação do Supabase e, para quem assina, um cookie com a data até quando a assinatura vale",
+                  examples: "Token de autenticação do Supabase e, para quem joga, um cookie que confirma por até 7 dias que a conta pode jogar",
                   why: "Manter você conectado entre páginas",
                   basis: "Estritamente necessário ao serviço",
                   keep: "Até sair ou o token expirar",
@@ -130,7 +130,7 @@ export default function Page() {
                   { name: "Supabase", role: "Banco e autenticação", detail: "Guarda a conta e o estado dos mundos, com controle de acesso por linha em todas as tabelas." },
                   { name: "Vercel", role: "Hospedagem e métricas", detail: "Serve o site e executa o motor da simulação, com funções na região de São Paulo. Conta visitas por página de forma agregada, sem cookies e sem identificar o visitante (Web Analytics)." },
                   { name: "Resend", role: "E-mail", detail: "Envia os e-mails de confirmação, recuperação de senha e avisos da conta e, poucas vezes por ano, novidades e presentes do jogo (dá para sair dessa lista no próprio e-mail)." },
-                  { name: "Mercado Pago", role: "Pagamentos", detail: "Processa o Pix da assinatura. Recebe o e-mail da conta e o valor; os dados bancários de quem paga ficam com o Mercado Pago e não chegam ao jogo." },
+                  { name: "Mercado Pago", role: "Pagamentos", detail: "Processa o Pix da compra. Recebe o e-mail da conta e o valor; os dados bancários de quem paga ficam com o Mercado Pago e não chegam ao jogo." },
                   { name: "Cloudflare", role: "Anti-robô", detail: "Verifica, no cadastro e na entrada, se a visita é de uma pessoa (Turnstile), sem guardar seus dados de acesso." },
                 ]}
               />

@@ -43,7 +43,7 @@ export function InviteCard({ share, invited, rewarded, trial, full }: { share: S
           <p className="ivc__lead">
             {full
               ? `Seu amigo cria a conta pelo seu link e joga ${trial} grátis. No mundo compartilhado, vocês vivem no mesmo Brasil e podem até disputar a mesma eleição.`
-              : `Seu amigo cria a conta pelo seu link e joga ${trial} grátis. Quando ele assinar, os 7 dias entram na sua assinatura na hora.`}
+              : `Seu amigo cria a conta pelo seu link e joga ${trial} grátis. Quando ele comprar o jogo, os 7 dias entram na sua conta na hora.`}
           </p>
 
           <div className="ivc__link">
@@ -76,7 +76,7 @@ export function InviteCard({ share, invited, rewarded, trial, full }: { share: S
             </li>
             <li>
               <b>3</b>
-              <span>{full ? "Escolham o mesmo ano, no mundo compartilhado" : "Ele assina e você ganha 7 dias"}</span>
+              <span>{full ? "Escolham o mesmo ano, no mundo compartilhado" : "Ele compra o jogo e você ganha 7 dias"}</span>
             </li>
           </ol>
 
@@ -88,7 +88,7 @@ export function InviteCard({ share, invited, rewarded, trial, full }: { share: S
               </div>
               <div>
                 <b className="mono">{rewarded}</b>
-                <span>{rewarded === 1 ? "assinou" : "assinaram"}</span>
+                <span>{rewarded === 1 ? "comprou" : "compraram"}</span>
               </div>
               {!full && (
                 <div>

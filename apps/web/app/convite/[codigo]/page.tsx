@@ -50,7 +50,7 @@ export default async function Page({ params, searchParams }: Props) {
           <a className="ui-btn ui-btn--ghost" href="/">
             <span>Conhecer o jogo</span>
           </a>
-          <p className="muted small">{paywallOn() ? `Conta nova joga ${TRIAL_LABEL} grátis; depois, ${PRICE_LABEL} por mês, por Pix.` : "Crie a conta e comece agora."}</p>
+          <p className="muted small">{paywallOn() ? `Conta nova joga ${TRIAL_LABEL} grátis; depois, ${PRICE_LABEL} uma vez só, por Pix.` : "Crie a conta e comece agora."}</p>
         </div>
       </section>
     </ContentPage>

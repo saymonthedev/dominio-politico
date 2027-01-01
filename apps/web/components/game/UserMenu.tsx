@@ -49,7 +49,7 @@ export function UserMenu({ initials, avatar, full = false }: { initials: string;
             <Icon name="info" size={16} /> Glossário
           </a>
           <a href="/comprar" role="menuitem">
-            <Icon name="heart" size={16} /> {full ? "Jogo completo" : "Assinatura"}
+            <Icon name="heart" size={16} /> {full ? "Jogo completo" : "Comprar o jogo completo"}
           </a>
           <form action="/sair" method="post" role="none">
             <button type="submit" role="menuitem">

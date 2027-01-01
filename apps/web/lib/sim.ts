@@ -1583,7 +1583,7 @@ export function adminOverview(): Promise<AdminOverview> {
   return rpc<AdminOverview>("admin_overview", {}, { retries: 0 });
 }
 
-/** Retenção e receita para o /admin (migrações 0037 e 0045): contas, quem voltou, teste → assinatura, receita e convites. */
+/** Retenção e receita para o /admin (migrações 0037 e 0045): contas, quem voltou, teste → compra, receita e convites. */
 export interface AdminRetention {
   accounts: number;
   accounts_7d: number;

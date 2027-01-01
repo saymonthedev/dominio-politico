@@ -6,6 +6,7 @@ import { Sparkline } from "@/components/ui";
 import { isAdmin } from "@/lib/admin";
 import { fmtDate, fmtDec, fmtNum } from "@/lib/format";
 import { getSession } from "@/lib/game";
+import { PRICE_LABEL } from "@/lib/price";
 import { adminOverview, adminRetention, asPlayer, lagDaysOf, MAX_PRIVATE_WORLDS, modeOfWorld, type AdminOverview, type AdminRetention, type AdminSharedWorld, type AdminWorldRow } from "@/lib/sim";
 import { adminSuggestions, type AdminSuggestion } from "@/lib/suggestions";
 
@@ -210,11 +211,10 @@ export default async function Page() {
               <Kpi label="Contas novas" value={fmtNum(r.accounts_7d)} note={`${r.accounts_30d} em 30 dias · ${pct(r.with_character_30d, r.accounts_30d)} criaram personagem`} />
               <Kpi label="Voltaram depois do 1º dia" value={pct(r.returned_30d, r.cohort_30d)} note={`${r.returned_30d} de ${r.cohort_30d} que jogaram (contas de 2 a 30 dias)`} warn={r.cohort_30d > 4 && r.returned_30d / r.cohort_30d < 0.3} />
               <Kpi label="Jogando" value={fmtNum(r.active_24h)} note={`nas últimas 24 h · ${r.active_7d} em 7 dias`} />
-              <Kpi label="Teste grátis → assinatura" value={pct(r.trials_paid, r.trials)} note={`${r.trials_paid} de ${r.trials} testes`} />
-              <Kpi label="Assinantes pagando" value={fmtNum(r.paying)} note={`${r.lapsed_30d} venceram sem renovar em 30 dias · ${r.annual} anuais`} warn={r.lapsed_30d > r.paying / 2} />
-              <Kpi label="Com o jogo completo" value={fmtNum(r.full)} note={`${r.sold} compraram no preço único · os outros já tinham pago a assinatura`} />
+              <Kpi label="Teste grátis → compra" value={pct(r.trials_paid, r.trials)} note={`${r.trials_paid} de ${r.trials} testes`} />
+              <Kpi label="Com o jogo completo" value={fmtNum(r.full)} note={`${r.sold} compraram por ${PRICE_LABEL} · ${r.full - r.sold} vieram da assinatura`} />
               <Kpi label="Receita do mês" value={brl(r.revenue_month)} note={`${brl(r.revenue_30d)} em 30 dias · ${r.payments_30d} pagamentos · ${brl(r.revenue_total)} no total`} />
-              <Kpi label="Convites" value={fmtNum(r.referrals)} note={`${r.referrals_rewarded} amigos assinaram (7 dias para quem convidou)`} />
+              <Kpi label="Convites" value={fmtNum(r.referrals)} note={`${r.referrals_rewarded} amigos compraram (7 dias para quem convidou)`} />
             </div>
             <div className="admin-table">
               <table>

@@ -2,7 +2,7 @@ import { fmtDay, fmtRound } from "@/lib/format";
 import { waitingGift } from "@/lib/gift";
 import { Icon } from "./Icon";
 
-/** Lembrete do presente que ainda não foi aberto (escolha de mundo, assinatura e painel do jogo). */
+/** Lembrete do presente que ainda não foi aberto (escolha de mundo, compra e painel do jogo). */
 export async function GiftNotice() {
   const gift = await waitingGift();
   if (!gift) return null;

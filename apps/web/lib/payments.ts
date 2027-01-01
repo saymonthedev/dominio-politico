@@ -2,12 +2,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { isAdmin } from "./admin";
 import { simSecret, SITE_URL, SUPABASE_KEY, SUPABASE_URL } from "./env";
-import { PLANS, type Plan } from "./price";
+import { PRICE } from "./price";
 
-export { ANNUAL_DAYS, ANNUAL_LABEL, ANNUAL_PRICE, PERIOD_DAYS, PLANS, PRICE, PRICE_LABEL, type Plan } from "./price";
+export { PRICE, PRICE_LABEL } from "./price";
 
 /**
- * Assinatura mensal: R$ 3,50 por 30 dias de jogo (preço em ./price), por Pix pelo Mercado Pago. Só no servidor.
+ * Jogo completo: um pagamento só (preço em ./price), por Pix pelo Mercado Pago. Só no servidor.
  *
  * A cobrança só liga com a chave do Mercado Pago na Vercel (MP_ACCESS_TOKEN): sem ela o jogo segue
  * aberto, para ninguém ficar trancado sem ter como pagar. PAYWALL=off desliga mesmo com a chave.
@@ -16,8 +16,8 @@ export { ANNUAL_DAYS, ANNUAL_LABEL, ANNUAL_PRICE, PERIOD_DAYS, PLANS, PRICE, PRI
  */
 
 /**
- * Menor valor aceito na conferência: os Pix de R$ 3 gerados antes do reajuste (valem 1 hora) ainda
- * liberam os 30 dias, e devolução ou contestação de um pagamento antigo ainda tira os dias dele.
+ * Menor valor aceito na conferência: um Pix da antiga assinatura (a partir de R$ 3) também dá o jogo
+ * completo, e a devolução ou contestação de um deles ainda tira o que ele deu.
  */
 const MIN_ACCEPTED = 3;
 /** O Pix gerado vale por 1 hora (o Mercado Pago pede pelo menos 30 minutos). */
@@ -65,19 +65,15 @@ function mpDate(ms: number): string {
   return `${new Date(ms - 3 * 3_600_000).toISOString().slice(0, 23)}-03:00`;
 }
 
-/**
- * Gera o Pix da assinatura para a conta (o id da conta vai junto, para a conferência saber de quem é).
- * O valor diz o plano: na conferência, a partir de R$ 29 o pagamento soma 365 dias (anual); abaixo, 30.
- */
-export async function createPix(user: { id: string; email: string }, plan: Plan = "MENSAL"): Promise<PixCharge> {
+/** Gera o Pix do jogo completo para a conta (o id da conta vai junto, para a conferência saber de quem é). O preço é sempre o do servidor. */
+export async function createPix(user: { id: string; email: string }): Promise<PixCharge> {
   const expires = Date.now() + PIX_MINUTES * 60_000;
-  const { price, days } = PLANS[plan];
   const p = await mp<MpPayment>("/v1/payments", {
     method: "POST",
     headers: { "X-Idempotency-Key": crypto.randomUUID() },
     body: JSON.stringify({
-      transaction_amount: price,
-      description: `Domínio Político: assinatura de ${days} dias`,
+      transaction_amount: PRICE,
+      description: "Domínio Político: jogo completo",
       payment_method_id: "pix",
       payer: { email: user.email },
       external_reference: user.id,
@@ -92,12 +88,12 @@ export async function createPix(user: { id: string; email: string }, plan: Plan 
 
 export interface PaymentCheck {
   status: string;
-  /** até quando a assinatura da conta vale depois desta conferência */
+  /** até quando a conta pode jogar depois desta conferência (com o jogo completo, uma data que não chega) */
   paidUntil: string | null;
 }
 
 /**
- * Confere um pagamento no Mercado Pago e registra (idempotente): aprovado soma 30 dias à conta dele (365 no anual);
+ * Confere um pagamento no Mercado Pago e registra (idempotente): aprovado dá o jogo completo à conta dele;
  * devolvido ou contestado tira. `userId`: a tela só pode conferir pagamentos da própria conta.
  */
 export async function syncPayment(id: string, userId?: string): Promise<PaymentCheck> {

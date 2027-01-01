@@ -41,7 +41,7 @@ export function initials(name: string): string {
     .toUpperCase();
 }
 
-/** Dia de um instante no horário de Brasília, por extenso: "13 de dezembro de 2026" (assinatura). */
+/** Dia de um instante no horário de Brasília, por extenso: "13 de dezembro de 2026" (pagamento e presente). */
 /** Hora de Brasília de um instante: "22h47". */
 export function fmtHour(iso: string): string {
   const [h, m] = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso)).split(":");

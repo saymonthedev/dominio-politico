@@ -3,6 +3,7 @@ import { Callout, ContentPage } from "@/components/ContentPage";
 import { DoDont, Steps, SummaryTiles, UpdatedAt } from "@/components/Legal";
 import { DISCLAIMER } from "@/components/SiteChrome";
 import { AUTHOR } from "@/lib/author";
+import { PRICE_LABEL } from "@/lib/price";
 
 export const metadata = pageMeta({ title: "Termos de Uso", path: "/termos", description: "Termos de uso do Domínio Político: regras de conduta, contas, conteúdo e limites da simulação política. Jogo de entretenimento, para maiores de 16 anos." });
 
@@ -22,7 +23,7 @@ export default function Page() {
               { icon: "lock", title: "Fica no jogo", text: "Nada é publicado em redes sociais reais." },
             ]}
           />
-          <UpdatedAt date="19/11/2026" version="1.5" />
+          <UpdatedAt date="01/01/2027" version="1.6" />
         </>
       }
       sections={[
@@ -91,35 +92,43 @@ export default function Page() {
           ),
         },
         {
-          id: "assinatura",
-          title: "Assinatura e pagamento",
+          id: "pagamento",
+          title: "Compra e pagamento",
           icon: "coins",
           body: (
             <>
               <p>
-                O acesso ao jogo é por assinatura, paga por Pix: R$ 3,50 por 30 dias de jogo (mensal) ou R$ 29,90 por 365 dias (anual). O pagamento é processado pelo Mercado
-                Pago, e o acesso libera assim que o Pix é confirmado.
+                O jogo completo custa {PRICE_LABEL}, pago uma vez só, por Pix. O pagamento é processado pelo Mercado Pago, e o acesso libera assim que o Pix é
+                confirmado.
               </p>
               <ul>
-                <li>Conta criada a partir de 13/11/2026 pode jogar 1 hora grátis, uma vez, contada a partir da primeira entrada no jogo. Depois dela, segue a assinatura.</li>
-                <li>Não há renovação automática: cada pagamento vale os dias do plano (30 ou 365). Renovando antes de vencer, os dias somam ao que ainda falta.</li>
                 <li>
-                  Com a assinatura vencida, as telas do jogo ficam bloqueadas até um novo pagamento. Os personagens ficam guardados; mundos só seus parados por 90 dias
-                  continuam sendo apagados, com aviso por e-mail antes, como já acontecia.
+                  Conta criada a partir de 13/11/2026 pode jogar 1 hora grátis, uma vez, contada a partir da primeira entrada no jogo. Depois dela, para continuar, é
+                  preciso comprar o jogo completo.
+                </li>
+                <li>Não há mensalidade, renovação nem cobrança automática. O acesso de quem comprou não vence: ele vale enquanto o jogo estiver no ar.</li>
+                <li>Quem pagou a assinatura mensal ou anual, vendida até 01/01/2027, recebeu o jogo completo sem pagar de novo.</li>
+                <li>
+                  Sem o jogo completo e sem tempo de jogo, as telas do jogo ficam bloqueadas, e os personagens ficam guardados. Para todas as contas, mundos só seus
+                  que ficam parados são apagados, sempre com aviso por e-mail antes: os quase sem uso (menos de 30 dias de jogo) depois de 10 dias parados, e os outros,
+                  depois de 90.
                 </li>
                 <li>
                   Direito de arrependimento: em até 7 dias do pagamento, você pode pedir a devolução integral pelo Instagram{" "}
                   <a href={AUTHOR.instagram} target="_blank" rel="noopener">
                     {AUTHOR.handle}
                   </a>{" "}
-                  (art. 49 do Código de Defesa do Consumidor). Com a devolução, os dias daquele pagamento saem da assinatura.
+                  (art. 49 do Código de Defesa do Consumidor). Com a devolução, a conta perde o jogo completo.
                 </li>
-                <li>Você pode apagar a conta quando quiser, em Minha conta. Depois dos 7 dias, o período já pago não é devolvido.</li>
                 <li>
-                  Convite de amigos: cada conta tem um link de convite. Quando alguém cria uma conta nova pelo seu link e faz o primeiro pagamento, você ganha 7 dias de jogo,
-                  uma vez por amigo. Contas criadas só para ganhar dias, ou convites da própria pessoa, não valem e podem ser desfeitos.
+                  Você pode apagar a conta quando quiser, em Minha conta. O jogo completo vai junto com ela e, depois dos 7 dias do pagamento, o valor não é devolvido.
                 </li>
-                <li>Se o preço mudar, o aviso vem antes, no jogo; o que já foi pago vale pelo período comprado.</li>
+                <li>
+                  Convite de amigos: cada conta tem um link de convite. Quando alguém cria uma conta nova pelo seu link e compra o jogo, você ganha 7 dias de jogo, uma
+                  vez por amigo. Quem tem o jogo completo já joga sem vencimento e não precisa desses dias. Contas criadas só para ganhar dias, ou convites da própria
+                  pessoa, não valem e podem ser desfeitos.
+                </li>
+                <li>Se o preço mudar, o novo valor só vale para quem ainda não comprou.</li>
               </ul>
             </>
           ),
@@ -130,7 +139,7 @@ export default function Page() {
           icon: "coins",
           body: (
             <Callout title="Tudo se conquista jogando">
-              A assinatura dá acesso ao jogo, igual para todos. Não há venda de votos, imunidade, cargos ou qualquer vantagem eleitoral paga. Boatos e desinformação existem
+              O pagamento dá acesso ao jogo, igual para todos. Não há venda de votos, imunidade, cargos ou qualquer vantagem eleitoral paga. Boatos e desinformação existem
               apenas dentro do mundo simulado.
             </Callout>
           ),

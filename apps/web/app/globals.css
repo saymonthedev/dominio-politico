@@ -3013,7 +3013,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .news__list li svg { color: var(--faixa-texto); margin-top: 2px; }
 .umenu__pop button[role="menuitem"] svg, .umenu__pop a[role="menuitem"] svg { flex-shrink: 0; }
 
-/* agradecimento a quem joga e assina: no fim do menu do jogo e na tela de mundos */
+/* agradecimento a quem joga e a quem comprou: no fim do menu do jogo e na tela de mundos */
 .thanks { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--faixa) 35%, var(--linha)); background: color-mix(in srgb, var(--faixa) 7%, var(--cartao)); color: var(--tinta); }
 .thanks__icon { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--faixa) 18%, transparent); color: var(--faixa-texto); }
 .thanks__text { display: grid; gap: 2px; font-size: .78rem; line-height: 1.45; color: var(--apagado); }
@@ -3029,7 +3029,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   .news__icon, .thanks__icon, .news__kicker, .news__list li svg, .thanks__text a { color: var(--faixa-suave); }
 }
 
-/* ===================== Assinatura (/assinar) ===================== */
+/* ===================== Jogo completo (/comprar) ===================== */
 /* no computador: pagamento à esquerda, o que inclui à direita (a página inteira, alinhada com o título) */
 .pay { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .pay__main { display: grid; gap: 18px; min-width: 0; }
@@ -3044,6 +3044,9 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .pay__price { display: flex; align-items: baseline; gap: 8px; margin: 0; }
 .pay__price b { font-size: 2.4rem; letter-spacing: -0.03em; line-height: 1; }
 .pay__price span { color: var(--apagado); font-size: .95rem; }
+.pay__ease { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .86rem; color: var(--apagado); }
+.pay__ease li { display: inline-flex; align-items: center; gap: 6px; }
+.pay__ease svg { color: var(--mata); flex: none; }
 .pay__perks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .pay__perks li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; font-size: .88rem; line-height: 1.5; }
 .pay__perks li svg { color: var(--mata); margin-top: 2px; }
@@ -3062,10 +3065,17 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   .pay__qr { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .pay__copy { width: 100%; }
 }
-/* aviso de vencimento da assinatura no topo do jogo */
-.paynote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; padding: 10px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--faixa) 40%, var(--linha)); background: color-mix(in srgb, var(--faixa) 10%, var(--cartao)); font-size: .86rem; }
-.paynote svg { color: var(--faixa-texto); flex: none; }
-.paynote a { font-weight: 700; color: var(--faixa-texto); }
+/* aviso do teste grátis e dos dias de jogo que acabam, no topo do jogo */
+.paynote { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px 12px; margin-bottom: 16px; padding: 10px 12px 10px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--faixa) 40%, var(--linha)); background: color-mix(in srgb, var(--faixa) 10%, var(--cartao)); font-size: .86rem; line-height: 1.5; }
+.paynote svg { color: var(--faixa-texto); }
+.paynote a { padding: 8px 16px; border-radius: 10px; background: var(--faixa); color: #0b1f3a; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.paynote a:hover { background: color-mix(in srgb, var(--faixa) 88%, #0b1f3a); }
+.paynote a:focus-visible { outline: 2px solid var(--simulacao); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .paynote { align-items: start; padding-block: 12px; }
+  .paynote svg { margin-top: 2px; }
+  .paynote a { grid-column: 2; justify-self: start; }
+}
 
 /* Ilustrações dos bens (components/game/BensArt.tsx) */
 .art {
@@ -3422,18 +3432,10 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .cab small { font-size: .76rem; color: var(--apagado); }
 .imp-alert p { margin: 0 0 10px; font-size: .86rem; line-height: 1.5; }
 
-/* Planos da assinatura (anual e mensal) e convite */
-.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-.plan { all: unset; box-sizing: border-box; cursor: pointer; position: relative; display: grid; gap: 2px; padding: 14px 14px 12px; border-radius: 14px; border: 1.5px solid var(--linha); background: var(--cartao); }
-.plan b { font-size: .95rem; }
-.plan__price { font-size: 1.35rem; font-weight: 800; color: var(--tinta); }
-.plan small { font-size: .76rem; color: var(--apagado); }
-.plan__tag { position: absolute; top: -10px; right: 10px; font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 3px 8px; border-radius: 999px; background: var(--faixa); color: #0b1f3a; }
-.plan.is-on { border-color: var(--faixa); box-shadow: 0 0 0 2px var(--faixa); }
-.plan:focus-visible { outline: 2px solid var(--simulacao); outline-offset: 2px; }
+/* Convite de amigos na tela de pagamento */
 .pay__invite { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; padding: 12px; border-radius: 12px; border: 1px dashed var(--faixa); color: var(--tinta); text-decoration: none; font-size: .84rem; line-height: 1.45; }
+.pay__invite svg { flex: none; margin-top: 2px; color: var(--faixa-texto); }
 .pay__invite:hover { background: color-mix(in srgb, var(--faixa) 10%, transparent); }
-@media (max-width: 420px) { .plans { grid-template-columns: 1fr; } }
 
 /* Convite e cartão de compartilhar */
 .invite { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: center; }

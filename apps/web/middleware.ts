@@ -46,10 +46,10 @@ async function readSession(request: NextRequest): Promise<Reading> {
 }
 
 /*
- * Assinatura (R$ 3,50 por mês, com 1 hora grátis para conta nova): só as telas e os dados do jogo exigem; a conta, o admin e a página de
+ * Jogo pago (uma vez só, com 1 hora grátis para conta nova): só as telas e os dados do jogo exigem; a conta, o admin e a página de
  * pagamento ficam abertos. Liga só com a chave do Mercado Pago (sem ela, ninguém teria como pagar) e
- * não vale para as contas do admin. Quem pagou recebe um cookie assinado com a data até quando a
- * assinatura vale: as próximas visitas passam sem ir ao banco até essa data (ou por 7 dias).
+ * não vale para as contas do admin. Quem pode jogar recebe um cookie assinado, que vale até o fim do
+ * teste ou dos dias de convite, no máximo 7 dias: até lá, as próximas visitas passam sem ir ao banco.
  */
 const PAYWALL = !!process.env.MP_ACCESS_TOKEN && process.env.PAYWALL !== "off";
 const ADMINS = new Set((process.env.ADMIN_USER_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
@@ -68,7 +68,7 @@ interface Access {
   pass?: { value: string; maxAge: number };
 }
 
-/** A conta pode jogar? Pelo cookie assinado ou, se ele venceu ou não existe, pela tabela de assinaturas. */
+/** A conta pode jogar? Pelo cookie assinado ou, se ele venceu ou não existe, pelo banco (subscriptions). */
 async function access(request: NextRequest, sb: Supabase, uid: string): Promise<Access> {
   const c = request.cookies.get(PASS)?.value;
   if (c) {
@@ -79,7 +79,7 @@ async function access(request: NextRequest, sb: Supabase, uid: string): Promise<
   // banco fora do ar: deixa passar (melhor do que trancar quem pagou)
   if (error) return { ok: true };
   let until = data ? Date.parse((data as { paid_until: string }).paid_until) : 0;
-  // sem assinatura: conta nova começa o teste grátis de 1 hora (uma vez por conta; o banco decide quem tem direito)
+  // nunca pagou nem testou: conta nova começa o teste grátis de 1 hora (uma vez por conta; o banco decide quem tem direito)
   if (!data) {
     const t = await sb.rpc("trial_start");
     if (t.error) return { ok: true };
