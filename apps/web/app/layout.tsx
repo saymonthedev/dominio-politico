@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Poppins } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { Origin } from "@/components/Origin";
 import { RECOVER_SCRIPT } from "@/components/recover";
 import { Signature } from "@/components/Signature";
 import { TipLayer } from "@/components/TipLayer";
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <TipLayer />
         <Signature />
         <VersionWatch />
+        <Origin />
         {/* o Analytics da Vercel só existe lá; no servidor próprio o script nem é pedido */}
         {process.env.VERCEL ? <Analytics /> : null}
       </body>

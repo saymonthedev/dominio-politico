@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
  * servidor, nas telas do jogo). Assim as páginas públicas saem prontas da CDN, sem consultar o
  * login a cada visita, e só o botão muda para quem já entrou.
  */
-function hasSession(): boolean {
+export function hasSession(): boolean {
   return /(?:^|;\s*)sb-[a-z0-9]+-auth-token(?:\.0)?=/.test(document.cookie);
 }
 

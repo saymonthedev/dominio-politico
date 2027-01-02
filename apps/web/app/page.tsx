@@ -139,7 +139,7 @@ const JSON_LD = [
     name: "Domínio Político",
     url: `${SITE_URL}/`,
     description:
-      "Jogo de política brasileira no navegador: comece como cidadão num Brasil real (2002 a 2026) e construa uma carreira até a Presidência, com partidos, eleições, economia, imprensa e investigações.",
+      "Simulador político e jogo de política brasileira no navegador: comece como cidadão num Brasil real (2002 a 2026) e construa uma carreira até a Presidência, com partidos, eleições, economia, imprensa e investigações.",
     genre: ["Simulação", "Estratégia", "Política"],
     gamePlatform: "Navegador web",
     applicationCategory: "Game",

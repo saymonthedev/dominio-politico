@@ -6,7 +6,7 @@ export async function GET() {
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) return NextResponse.json({ error: "não autenticado" }, { status: 401 });
   const { data: chars } = await sb.rpc("my_characters");
-  const out: Record<string, unknown> = { conta: { id: auth.user.id, email: auth.user.email, criada_em: auth.user.created_at }, personagens: [] };
+  const out: Record<string, unknown> = { conta: { id: auth.user.id, email: auth.user.email, criada_em: auth.user.created_at, veio_de: auth.user.user_metadata?.origem ?? null }, personagens: [] };
   for (const c of (chars ?? []) as Array<{ world_id: string; person_id: string }>) {
     const [p, s, n, f, r] = await Promise.all([
       sb.from("persons").select("*").eq("world_id", c.world_id).eq("id", c.person_id).maybeSingle(),

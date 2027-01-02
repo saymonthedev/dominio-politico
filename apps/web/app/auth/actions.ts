@@ -1,6 +1,8 @@
 "use server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SITE_URL } from "@/lib/env";
+import { ORIGIN_COOKIE, savedOrigin } from "@/lib/origin";
 import { isInviteCode } from "@/lib/referral";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -41,12 +43,15 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
   // convite de um amigo: fica na conta e vale na confirmação do e-mail (em qualquer aparelho)
   const invite = form.get("convite");
   const convite = isInviteCode(invite) ? invite.toUpperCase() : null;
+  // de onde a pessoa veio: só o nome do site, guardado na primeira visita (lib/origin.ts)
+  const jar = await cookies();
+  const origem = savedOrigin(jar.get(ORIGIN_COOKIE)?.value);
   const { data, error } = await sb.auth.signUp({
     email,
     password,
     options: {
       emailRedirectTo: callback(next),
-      data: { age_confirmed: true, accepted_terms_at: new Date().toISOString(), ...(convite ? { convite } : {}) },
+      data: { age_confirmed: true, accepted_terms_at: new Date().toISOString(), origem, ...(convite ? { convite } : {}) },
       ...captcha(form),
     },
   });
@@ -54,6 +59,7 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
     if (/captcha/i.test(error.message)) return { error: "Confirme que você não é um robô e tente de novo." };
     return { error: error.message.includes("registered") ? "Este e-mail já tem conta. Entre com sua senha." : `Não foi possível criar a conta: ${error.message}` };
   }
+  jar.delete(ORIGIN_COOKIE);
   if (data.session) {
     if (convite) await sb.rpc("referral_claim", { p_code: convite });
     redirect(next);

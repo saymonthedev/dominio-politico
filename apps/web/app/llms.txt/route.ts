@@ -12,7 +12,7 @@ export function GET() {
   const years = START_POINTS.map((s) => s.year);
   const body = `# Domínio Político
 
-> Jogo de política brasileira online, no navegador do computador e do celular. O jogador cria um político, começa como cidadão no dia seguinte a uma eleição presidencial real (de ${years[0]} a ${years[years.length - 1]}) e constrói a carreira até a Presidência, num país simulado a partir de dados oficiais.
+> Simulador político e de carreira política do Brasil: um jogo de política online, no navegador do computador e do celular. O jogador cria um político, começa como cidadão no dia seguinte a uma eleição presidencial real (de ${years[0]} a ${years[years.length - 1]}) e constrói a carreira até a Presidência, num país simulado a partir de dados oficiais.
 
 - Preço: conta nova joga ${TRIAL_LABEL} grátis, contada da primeira entrada no jogo; depois, o jogo completo custa ${PRICE_LABEL}, pago uma vez só, por Pix, sem mensalidade e sem renovação (o acesso não vence enquanto o jogo estiver no ar).
 - Modos: mundos compartilhados com outros jogadores (o tempo anda em rodadas de 2 horas) ou um mundo só do jogador, no ritmo dele.
@@ -33,7 +33,7 @@ export function GET() {
 
 ## Pontos de partida
 
-${START_POINTS.map((s) => `- [Brasil pós-${s.year}](${SITE_URL}/partida/${s.year}): ${s.winner} (${s.winnerParty}) eleito no 2º turno`).join("\n")}
+${START_POINTS.map((s) => `- [Brasil pós-${s.year}](${SITE_URL}/partida/${s.year}): ${s.winner} (${s.winnerParty}) ${s.winner === "Dilma" ? "eleita" : "eleito"} no 2º turno`).join("\n")}
 `;
   return new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
 }

@@ -16,11 +16,11 @@ export default function Page() {
             items={[
               { icon: "mail", title: "Só e-mail e senha", text: "Nenhum documento, telefone ou endereço." },
               { icon: "user", title: "Personagem ≠ você", text: "A ideologia do personagem é ficção, não opinião sua." },
-              { icon: "cookie", title: "Sem rastreadores", text: "Apenas o cookie de sessão necessário para o login. As visitas são contadas sem cookies e sem identificar você." },
+              { icon: "cookie", title: "Sem rastreadores", text: "Só cookies do próprio jogo: o do login, o do convite de um amigo e o que lembra de que site você veio. As visitas são contadas sem cookies e sem identificar você." },
               { icon: "download", title: "Controle total", text: "Exporte ou apague seus dados quando quiser." },
             ]}
           />
-          <UpdatedAt date="01/01/2027" version="1.4" />
+          <UpdatedAt date="01/01/2027" version="1.5" />
         </>
       }
       sections={[
@@ -62,6 +62,14 @@ export default function Page() {
                   why: "Melhorar o jogo e dar crédito a quem sugeriu (o nome e o título aparecem para todos se a sugestão virar atualização)",
                   basis: "Consentimento (art. 7º, I): você manda se quiser",
                   keep: "Enquanto a conta existir; as fotos são apagadas junto com a conta",
+                },
+                {
+                  icon: "globe",
+                  what: "De onde você veio",
+                  examples: "Só o nome do site ou aplicativo que trouxe você, como google.com ou instagram.com, ou o nome escrito no próprio link. Nunca o endereço da página em que você estava",
+                  why: "Saber que lugares trazem gente nova para o jogo, sempre em totais",
+                  basis: "Legítimo interesse (art. 7º, IX)",
+                  keep: "No seu navegador, até 30 dias ou até criar a conta; depois, enquanto a conta existir",
                 },
                 {
                   icon: "cookie",
