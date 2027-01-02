@@ -5,10 +5,11 @@ import { bumpApproval } from "../approval";
 import { addDays } from "../calendar";
 import { createIllicitAct, type ActOptions } from "../crime";
 import { ufOfGeo } from "../elections";
+import { emendaKey } from "../emendas";
 import type { IllicitKind } from "../crimes";
 import { UF_BY_CODE } from "../geo";
 import { SEGMENT_BY_KEY } from "../segments";
-import type { CareerStage, FinanceKind, IllicitActRow } from "../types";
+import type { CareerStage, FinanceKind, IllicitActRow, PersonStateRow } from "../types";
 import type { StoryCtx } from "./context";
 import { scheduleStory } from "./state";
 import type { StoryDelta } from "./types";
@@ -33,10 +34,32 @@ export function reachScale(uf: string): number {
   return Math.max(0.25, Math.min(1.5, Math.sqrt(2_000_000 / electorate)));
 }
 
-/** Prestígio no partido: fácil de ganhar no começo, difícil perto da cúpula. */
-export function standingGain(before: number, delta: number): number {
+/**
+ * Atributos da carreira (capital político, ativismo, preparo para debates e prestígio no partido):
+ * fáceis de ganhar no começo, difíceis perto do topo. Quedas valem por inteiro.
+ */
+export function attributeGain(before: number, delta: number): number {
   if (delta <= 0) return delta;
   return delta * Math.max(0.2, Math.min(1, 1.15 - before / 85));
+}
+
+/** Prestígio no partido: a mesma conta dos outros atributos. */
+export const standingGain = attributeGain;
+
+/**
+ * O que não recebe cuidado cai um pouco por mês de jogo, até um piso (chão, fatia da distância).
+ * Só conta mês que a pessoa jogou: quem ficou fora não perde nada.
+ */
+const MONTHLY_FALL = { political_capital: [40, 0.04], debate_prep: [30, 0.05], activism: [30, 0.05] } as const;
+const STANDING_FALL = [50, 0.03] as const;
+
+/** Dia 1 do mês, no dia do jogador. `keepStanding`: quem dirige o partido não perde prestígio sozinho. */
+export function monthlyAttributes(st: PersonStateRow, keepStanding = false): void {
+  const fall = (v: number, [floor, rate]: readonly [number, number]) => (v > floor ? round1(v - (v - floor) * rate) : v);
+  st.political_capital = fall(st.political_capital, MONTHLY_FALL.political_capital);
+  st.debate_prep = fall(st.debate_prep, MONTHLY_FALL.debate_prep);
+  st.activism = fall(Math.min(100, st.activism), MONTHLY_FALL.activism);
+  if (!keepStanding) st.party_standing = fall(st.party_standing, STANDING_FALL);
 }
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -119,14 +142,14 @@ export class Effects {
   activism(v: number): void {
     const st = this.c.st;
     const before = st.activism;
-    st.activism = clamp(st.activism + v);
+    st.activism = clamp(st.activism + attributeGain(before, v));
     this.add("ativismo", "ativismo", st.activism - before);
   }
 
   capital(v: number): void {
     const st = this.c.st;
     const before = st.political_capital;
-    st.political_capital = clamp(st.political_capital + v);
+    st.political_capital = clamp(st.political_capital + attributeGain(before, v));
     this.add("capital", "capital político", st.political_capital - before);
   }
 
@@ -151,7 +174,7 @@ export class Effects {
   debate(v: number): void {
     const st = this.c.st;
     const before = st.debate_prep;
-    st.debate_prep = clamp(st.debate_prep + v);
+    st.debate_prep = clamp(st.debate_prep + attributeGain(before, v));
     this.add("debate", "preparo p/ debate", st.debate_prep - before);
   }
 
@@ -196,6 +219,24 @@ export class Effects {
     const before = st.debt;
     st.debt = Math.max(0, Math.round(st.debt + v));
     this.add("divida", "dívida", st.debt - before, { money: true, bad: true });
+  }
+
+  /** roda uma ação do motor (uma emenda, por exemplo) e anota o que ela mudou no personagem */
+  track<T>(run: () => T): T {
+    const { p, st } = this.c;
+    const before = { rep: p.reputation, cap: st.political_capital };
+    const out = run();
+    this.personTouched = true;
+    this.add("reputacao", "reputação", p.reputation - before.rep);
+    this.add("capital", "capital político", st.political_capital - before.cap);
+    return out;
+  }
+
+  /** uma emenda do ano fica presa: conta como usada na cota */
+  holdAmendment(): void {
+    const key = emendaKey(this.c.date);
+    this.c.s.flags[key] = Number(this.c.s.flags[key] ?? 0) + 1;
+    this.add("emenda", "emenda deste ano", -1);
   }
 
   /** relação com alguém (-100..100) */

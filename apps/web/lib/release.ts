@@ -12,19 +12,17 @@ export interface Release {
 
 /** Com a cobrança ligada (chave do Mercado Pago na Vercel). */
 export const RELEASE: Release = {
-  id: "2026-12-31-governar",
-  date: "31 de dezembro de 2026",
-  title: "Governar ficou maior",
-  lede: "Mais decisões para quem tem mandato ou pasta no governo, e a economia de cada estado e de cada cidade.",
+  id: "2027-01-01-proximo-dia",
+  date: "1º de janeiro de 2027",
+  title: "Um dia de cada vez",
+  lede: "Ideias de quem joga: o tempo passa no ritmo da sua história, e o que você faz volta dias depois.",
   items: [
+    { icon: "play", text: "Próximo dia virou o botão principal do Painel. Os dias sem novidade passam sozinhos, e o relógio para quando algo acontece. Os saltos maiores continuam logo abaixo dele." },
+    { icon: "link", text: "As ações têm volta: uma conversa vaza, o bairro cobra a promessa, a cidade que ficou sem emenda reclama. A janela mostra de qual ação veio." },
+    { icon: "megaphone", text: "Políticos do jogo postam e marcam você. Apoie, rebata, faça graça ou ignore: cada resposta agrada um lado e incomoda o outro. Quanto maior a sua visibilidade, mais eles aparecem." },
+    { icon: "trending", text: "Ficar no topo dá mais trabalho: quanto mais alto o atributo ou a aprovação do mandato, menor o ganho de cada ação. O que você não cuida cai um pouco a cada mês jogado." },
+    { icon: "home", text: "O Painel ficou mais direto, sem os quadros Seu momento e Agenda. O caminho da carreira está em Carreira, e a próxima data, no relógio." },
     { icon: "gift", text: "Ainda dá tempo: o presente de boas festas, R$ 100 mil de dinheiro do jogo, fica no aviso do topo até 10 de janeiro." },
-    { icon: "chart", text: "Economia agora tem País, Estado e Cidade, com números do IBGE no ponto de partida: crescimento, emprego, renda, dívida e o que move cada lugar. Obra entregue mexe na conta." },
-    { icon: "ballot", text: "Vereadores e deputados: os colegas também apresentam projetos, até os polêmicos. Veja a previsão do placar, peça votos às bancadas e, se você preside a Casa, decida quando cada um vai a voto." },
-    { icon: "coins", text: "Prefeitos pedem emendas a parlamentares e bancadas. Se o parlamentar for jogador, é ele quem responde." },
-    { icon: "home", text: "Prefeitos, governadores e presidente propõem qualquer obra: você dá o nome e escolhe a área, o tamanho e o lugar." },
-    { icon: "pin", text: "Governadores visitam cidades, reúnem prefeitos e anunciam investimentos. Cada prefeitura cobra o que foi prometido." },
-    { icon: "briefcase", text: "Quem comanda uma secretaria ou um ministério lança programas, propõe projetos e briga por verba. Pasta parada custa o cargo." },
-    { icon: "users", text: "Chegaram também: parentes em todas as eleições, pesquisa antes da candidatura, mapa dos seus votos e a tela Escândalos." },
   ],
 };
 

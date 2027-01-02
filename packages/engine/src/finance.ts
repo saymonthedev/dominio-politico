@@ -283,7 +283,6 @@ export function monthlyFinances(ctx: Ctx): void {
         description: item.label,
       });
     }
-    st.political_capital = Math.min(100, st.political_capital + (p.office_code ? 3 : 0.5));
     ctx.save("person_states", st);
   }
 }

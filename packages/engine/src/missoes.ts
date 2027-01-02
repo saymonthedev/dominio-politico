@@ -1,6 +1,7 @@
 import type { ActionCategory } from "./actions";
 import type { ISODate } from "./calendar";
 import type { Ctx } from "./state";
+import { attributeGain } from "./story/effects";
 import { storyOf } from "./story/state";
 import type { CareerStage, PersonRow, PersonStateRow } from "./types";
 
@@ -49,6 +50,13 @@ export function missionsFor(p: Pick<PersonRow, "stage">, st?: Pick<PersonStateRo
   ];
 }
 
+/** Capital político que a missão paga: quem já tem muito ganha pouco (a tela mostra o valor de agora). */
+function missionCapital(st: Pick<PersonStateRow, "political_capital">, m: Mission): number {
+  return Math.round(attributeGain(st.political_capital, m.reward.capital) * 10) / 10;
+}
+
+const ptNumber = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+
 /** Conta a ação nas missões da semana e paga a recompensa de quem cumpriu. Devolve o aviso para a tela. */
 export function missionProgress(ctx: Ctx, p: PersonRow, st: PersonStateRow, category: ActionCategory): string | null {
   if (p.kind !== "PLAYER" || category === "ESQUEMA") return null;
@@ -63,9 +71,10 @@ export function missionProgress(ctx: Ctx, p: PersonRow, st: PersonStateRow, cate
     m.count[x.id] = (m.count[x.id] ?? 0) + 1;
     if (m.count[x.id] < x.goal) continue;
     m.done.push(x.id);
+    const capital = missionCapital(st, x);
     st.energy = Math.min(100, st.energy + x.reward.energy);
-    st.political_capital = Math.min(100, st.political_capital + x.reward.capital);
-    notes.push(`Missão da semana cumprida (+${x.reward.energy} de energia${x.reward.capital ? `, +${x.reward.capital} de capital político` : ""}).`);
+    st.political_capital = Math.min(100, st.political_capital + capital);
+    notes.push(`Missão da semana cumprida (+${x.reward.energy} de energia${capital ? `, +${ptNumber(capital)} de capital político` : ""}).`);
   }
   if (list.every((x) => m.done.includes(x.id)) && !m.done.includes("semana")) {
     m.done.push("semana");
@@ -76,9 +85,9 @@ export function missionProgress(ctx: Ctx, p: PersonRow, st: PersonStateRow, cate
 }
 
 /** As missões para o Painel: progresso de cada uma na semana de hoje. */
-export function missionsView(p: Pick<PersonRow, "stage">, st: Pick<PersonStateRow, "story">, date: ISODate) {
+export function missionsView(p: Pick<PersonRow, "stage">, st: Pick<PersonStateRow, "story" | "political_capital">, date: ISODate) {
   const week = weekOf(date);
   const m = st.story?.missions?.week === week ? st.story.missions : null;
-  const items = missionsFor(p, st).map((x) => ({ ...x, count: Math.min(x.goal, m?.count[x.id] ?? 0), done: !!m?.done.includes(x.id) }));
+  const items = missionsFor(p, st).map((x) => ({ ...x, reward: { ...x.reward, capital: missionCapital(st, x) }, count: Math.min(x.goal, m?.count[x.id] ?? 0), done: !!m?.done.includes(x.id) }));
   return { week, items, all: !!m?.done.includes("semana") };
 }

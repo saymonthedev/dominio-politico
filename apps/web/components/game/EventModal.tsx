@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { StoryEvent } from "@dp/engine";
 import { answerEvent } from "@/app/jogo/actions";
 import { publishVitals } from "./live-vitals";
@@ -8,11 +9,12 @@ import { backdropClose, useModal } from "../a11y";
 import { Button } from "../forms";
 import { Icon } from "../Icon";
 import { DeltaChips } from "./ActionFx";
-import { deadline, dayShort, initialsOf, KIND, markSeen, STORY_INTRO, TAG, TONE_LABEL } from "./story-ui";
+import { deadline, dateLong, dayShort, initialsOf, kindOf, markSeen, STORY_INTRO, TAG, TONE_LABEL } from "./story-ui";
 
 const INTRO_KEY = "dp:intro-acontecimentos";
 
 const brl = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
+const many = (n: number, one: string, more: string) => `${n.toLocaleString("pt-BR")} ${n === 1 ? one : more}`;
 
 export interface EventModalProps {
   year: number;
@@ -53,7 +55,8 @@ export function EventModal({ year, event, today, onResolved: resolved, onLater, 
     setError(null);
     setLive(null);
   }
-  const kind = KIND[event.kind];
+  const kind = kindOf(event);
+  const post = event.post;
   const info = event.kind === "INFO";
   // primeira vez: uma apresentação curta do que é isto
   const [intro, setIntro] = useState(false);
@@ -99,9 +102,10 @@ export function EventModal({ year, event, today, onResolved: resolved, onLater, 
   const due = deadline(today, event.expires);
   const choices = live ?? (event.choices.length ? event.choices : [{ id: "ok", label: "Continuar" }]);
 
-  return (
+  // direto na página: aberta pelo sino, dentro do cabeçalho, a barra de baixo do celular cobria a última opção
+  return createPortal(
     <div className="ui-overlay ev-overlay" {...backdropClose(() => !busy && (result ? onResolved(result) : onLater?.()))}>
-      <div className={`ev ev--${kind.tone}${result ? " is-done" : ""}`} role="dialog" aria-modal="true" aria-labelledby="ev-title" aria-describedby="ev-text" ref={box}>
+      <div className={`ev ev--${kind.tone}${result ? " is-done" : ""}`} role="dialog" aria-modal="true" aria-labelledby="ev-title" aria-describedby={post ? "ev-text ev-post" : "ev-text"} ref={box}>
         <header className="ev__head">
           <span className="ev__kind">
             <Icon name={kind.icon} size={14} /> {kind.label}
@@ -131,6 +135,7 @@ export function EventModal({ year, event, today, onResolved: resolved, onLater, 
                 <ul>
                   <li><b>Decisão:</b> o tempo para até você escolher.</li>
                   <li><b>Oportunidade:</b> pode esperar, até o prazo.</li>
+                  <li><b>Rede social:</b> responder é opcional.</li>
                   <li>Sem resposta no prazo, vale a opção mais passiva.</li>
                 </ul>
                 <button type="button" className="ev__introok" onClick={closeIntro}>
@@ -141,15 +146,28 @@ export function EventModal({ year, event, today, onResolved: resolved, onLater, 
           )}
           {/* nas decisões o topo já avisa que o tempo espera; nas outras, explica o prazo */}
           {!result && !event.blocking && <p className="ev__means">{kind.label}: {kind.means}.</p>}
-          <div className="ev__tags">
-            {event.tags.map((t) => (
-              <span key={t} className="ev__tag">
-                <Icon name={TAG[t]?.icon ?? "info"} size={12} /> {TAG[t]?.label ?? t}
-              </span>
-            ))}
-          </div>
+          {/* no post, o topo já diz que é rede social */}
+          {!post && (
+            <div className="ev__tags">
+              {event.tags.map((t) => (
+                <span key={t} className="ev__tag">
+                  <Icon name={TAG[t]?.icon ?? "info"} size={12} /> {TAG[t]?.label ?? t}
+                </span>
+              ))}
+            </div>
+          )}
           <h2 id="ev-title">{event.title}</h2>
-          {event.who && (
+          {/* consequência de uma ação de dias atrás: qual foi e quando */}
+          {event.data.origem && (
+            <p className="ev__cause">
+              <Icon name="link" size={14} />
+              <span>
+                Tudo começou com <b>{event.data.origem}</b>
+                {event.data.origem_dia ? `, em ${dateLong(String(event.data.origem_dia))}` : ""}.
+              </span>
+            </p>
+          )}
+          {event.who && !post && (
             <div className="ev__who">
               <span className="ev__avatar" aria-hidden="true">
                 {initialsOf(event.who.name)}
@@ -160,9 +178,33 @@ export function EventModal({ year, event, today, onResolved: resolved, onLater, 
               </span>
             </div>
           )}
-          <p id="ev-text" className="ev__text">
+          <p id="ev-text" className={post ? "ev__arrival" : "ev__text"}>
             {event.text}
           </p>
+          {post && (
+            <article id="ev-post" className="ev__post">
+              {event.who && (
+                <div className="ev__who">
+                  <span className="ev__avatar" aria-hidden="true">
+                    {initialsOf(event.who.name)}
+                  </span>
+                  <span>
+                    <b>{event.who.name}</b>
+                    {event.who.role && <small>{event.who.role}</small>}
+                  </span>
+                </div>
+              )}
+              <p>{post.text}</p>
+              <footer>
+                <span>
+                  <Icon name="heart" size={14} /> {many(post.likes, "curtida", "curtidas")}
+                </span>
+                <span>
+                  <Icon name="chat" size={14} /> {many(post.comments, "comentário", "comentários")}
+                </span>
+              </footer>
+            </article>
+          )}
 
           {result ? (
             <div className="ev__result" role="status">
@@ -237,6 +279,7 @@ export function EventModal({ year, event, today, onResolved: resolved, onLater, 
           </footer>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

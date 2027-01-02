@@ -1,7 +1,7 @@
 import type { PersonRow } from "../types";
 import type { StoryCtx } from "./context";
 import type { Effects } from "./effects";
-import type { Binding, ChoiceTone, StoryKind, StoryTag } from "./types";
+import type { Binding, ChoiceTone, StoryKind, StoryPost, StoryTag } from "./types";
 
 export interface ChoiceDef {
   id: string;
@@ -17,6 +17,7 @@ export interface Rendered {
   title: string;
   text: string;
   who?: PersonRow | null;
+  post?: StoryPost;
   choices: ChoiceDef[];
 }
 
@@ -49,6 +50,8 @@ export interface EventDef {
   chained?: boolean;
   /** dias para responder (padrão: DECISAO 5, OPORTUNIDADE 14) */
   expires?: number;
+  /** passou do prazo sem resposta: some sem efeito e sem aviso (ignorar é uma resposta) */
+  silent?: boolean;
   /** entra no resumo da carreira */
   milestone?: boolean;
   when: (c: StoryCtx, data?: Binding) => Binding | null;

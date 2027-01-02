@@ -326,15 +326,18 @@ export async function advanceTime(_: FastForwardResult | null, form: FormData): 
   }
 }
 
-/** Passa o tempo vivendo os dias (para nas decisões que seguram o relógio). */
-export async function advanceDays(year: number, days: number): Promise<StepAdvanceResult> {
+/**
+ * Passa o tempo vivendo os dias (para nas decisões que seguram o relógio). `untilEvent`: o botão
+ * "Próximo dia", que deixa a rotina passar sozinha e para no primeiro dia com novidade.
+ */
+export async function advanceDays(year: number, days: number, untilEvent = false): Promise<StepAdvanceResult> {
   const { sb, user } = await getSession();
   if (!user) return { ok: false, message: "Sessão expirada.", days: 0 };
   if (!isStartYear(year)) return { ok: false, message: "Mundo inválido.", days: 0 };
   try {
     const worldId = await myWorldId(year);
     // sem redesenhar a página a cada pedaço: o relógio anima o diário e atualiza a tela no fim
-    return await asPlayer(await tokenOf(sb), () => advanceStep(worldId, Math.round(days), user.id));
+    return await asPlayer(await tokenOf(sb), () => advanceStep(worldId, Math.round(days), user.id, untilEvent === true));
   } catch (e) {
     await logError("action", `viver ${days} dias ${year}`, e);
     return { ok: false, message: e instanceof Error ? e.message : "Erro ao passar o tempo.", days: 0 };

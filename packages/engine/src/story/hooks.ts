@@ -1,6 +1,7 @@
 import { addDays } from "../calendar";
 import type { Ctx } from "../state";
 import type { DebateRow, ElectionRow } from "../types";
+import { rollEcho } from "./catalog/consequencias";
 import { communityLeader, home } from "./catalog/util";
 import { StoryCtx } from "./context";
 import { scheduleStory, storyOf } from "./state";
@@ -90,7 +91,8 @@ export function afterVote(ctx: Ctx, e: ElectionRow, round: 1 | 2): void {
 /**
  * Ações manuais também puxam histórias: quem ajuda no evento do bairro pode
  * receber, dias depois, a ligação de uma liderança; quem vai à reunião de um
- * partido (ou conversa com alguém dele) pode chamar a atenção da direção.
+ * partido (ou conversa com alguém dele) pode chamar a atenção da direção. As ações mais usadas
+ * também podem deixar uma reação para dias depois (catalog/consequencias.ts).
  */
 export function afterAction(ctx: Ctx, personId: string, actionId: string, params: Record<string, string>): void {
   const p = ctx.person(personId);
@@ -116,5 +118,6 @@ export function afterAction(ctx: Ctx, personId: string, actionId: string, params
       scheduleStory(st, "dirigente_interessado", soon(7, 20), { party: party.id, leader: leader.id, warm: 0 });
     }
   }
+  rollEcho(ctx, p, st, actionId, params, rng);
   ctx.save("person_states", st);
 }

@@ -6,10 +6,10 @@ const STEPS: Array<[string, string]> = [
 ];
 
 /** Trilha de carreira: onde o personagem está entre cidadão e mandato. */
-export function CareerTrack({ stage, dark }: { stage: string; dark?: boolean }) {
+export function CareerTrack({ stage }: { stage: string }) {
   const idx = STEPS.findIndex(([k]) => k === stage);
   return (
-    <ol className={`ctrack${dark ? " ctrack--dark" : ""}`} aria-label="Etapas da carreira">
+    <ol className="ctrack" aria-label="Etapas da carreira">
       {STEPS.map(([k, label], i) => (
         <li key={k} className={i < idx ? "done" : i === idx ? "now" : ""} aria-current={i === idx ? "step" : undefined}>
           <span className="ctrack__dot">{i < idx ? <Icon name="check" size={12} /> : i + 1}</span>

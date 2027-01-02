@@ -68,7 +68,7 @@ import { fundableCandidacies, giveFefc, indicableMembers, indicateCandidate, ind
 import type { Rng } from "./rng";
 import { StoryCtx } from "./story/context";
 import { closeStory, promote } from "./story/state";
-import { reachScale, reputationGain, standingGain } from "./story/effects";
+import { attributeGain, reachScale, reputationGain, standingGain } from "./story/effects";
 import { afterAction } from "./story/hooks";
 import { endCareer } from "./story/life";
 import { partyLeader, spawnFigure } from "./story/world";
@@ -688,7 +688,7 @@ export const ACTIONS: ActionDef[] = [
         if (fac?.leader_id) bumpRelationship(ctx, p.id, fac.leader_id, 3 * f);
       }
       promote(p, st);
-      return { ok: true, message: `Prestígio interno: ${Math.round(st.party_standing)}.` };
+      return { ok: true, message: "Panfleto na mão, reunião cheia e cadastro em dia: a direção viu quem trabalhou." };
     },
   },
   {
@@ -1008,7 +1008,7 @@ export const ACTIONS: ActionDef[] = [
         const leader = partyLeader(ctx, p, party);
         if (leader.id !== p.id) bumpRelationship(ctx, p.id, leader.id, 4 * f);
       }
-      return `Você passou a semana em cafés com delegados e dirigentes. Prestígio interno: ${Math.round(st.party_standing)}.`;
+      return "Você passou a semana em cafés com delegados e dirigentes. Seu nome ganhou força para a convenção.";
     },
   ),
   preCampaignAction(
@@ -1191,7 +1191,7 @@ export const ACTIONS: ActionDef[] = [
   }),
   campaignAction("treinar_debate", "Treinar para debates", "Simulações com a equipe. Essencial antes dos debates na TV.", 20, 3_000, ({ st, dr }) => {
     st.debate_prep = clamp(st.debate_prep + 12 * dr("treinar_debate"));
-    return `Preparo para debates: ${Math.round(st.debate_prep)}.`;
+    return "Você ensaiou respostas, tempo e postura com a equipe. O próximo debate já assusta menos.";
   }),
   campaignAction("resposta_crise", "Responder a ataques e boatos", "Nota oficial, checagem e direito de resposta.", 15, 10_000, ({ ctx, p, st }, c) => {
     c.campaign.rumor_damage *= 0.5;
@@ -2549,6 +2549,7 @@ export function performAction(ctx: Ctx, personId: string, actionId: string, para
   startBaseline(ctx, p, st);
   const repBefore = p.reputation;
   const standingBefore = st.party_standing;
+  const attrBefore = { political_capital: st.political_capital, debate_prep: st.debate_prep, activism: st.activism };
   const reachBefore = { ...st.reach };
   const result = def.run({ ctx, p, st, params, rng, dr });
   if (!result.ok) return result;
@@ -2564,6 +2565,9 @@ export function performAction(ctx: Ctx, personId: string, actionId: string, para
     st.action_log.__rep = { n: Math.round((used + granted) * 100) / 100, last_tick: ctx.tick };
   }
   if (st.party_standing > standingBefore && p.party_id) st.party_standing = standingBefore + standingGain(standingBefore, st.party_standing - standingBefore);
+  for (const k of ["political_capital", "debate_prep", "activism"] as const) {
+    if (st[k] > attrBefore[k]) st[k] = attrBefore[k] + attributeGain(attrBefore[k], st[k] - attrBefore[k]);
+  }
   // fora da campanha, o nome se espalha devagar pelo estado (mais devagar nos estados grandes)
   if (def.category !== "CAMPANHA") {
     for (const [uf, v] of Object.entries(st.reach)) {

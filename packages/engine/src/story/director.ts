@@ -4,6 +4,7 @@ import { isJailed } from "../crime";
 import { Ctx, type WorldState } from "../state";
 import type { PersonRow, PersonStateRow } from "../types";
 import { STORY_DEFS } from "./catalog";
+import { postChance, rememberPost, SOCIAL_POST, SOCIAL_REST } from "./catalog/redes";
 import { StoryCtx } from "./context";
 import type { ChoiceDef, EventDef } from "./def";
 import { Effects } from "./effects";
@@ -110,13 +111,15 @@ function fireEventUnsafe(c: StoryCtx, def: EventDef, b: Binding): StoryEvent | n
     title: r.title,
     text: r.text,
     who: r.who ? { id: r.who.id, name: r.who.name, role: r.who.role_label } : null,
+    ...(r.post ? { post: r.post } : {}),
     choices,
     data: b,
     fallback: def.fallback && choices.some((ch) => ch.id === def.fallback) ? def.fallback : choices[choices.length - 1]?.id,
   };
   const seen = c.s.seen[def.id];
   c.s.seen[def.id] = { n: (seen?.n ?? 0) + 1, last: c.date };
-  c.s.lastEvent = c.date;
+  // o post que dá para ignorar não muda o ritmo das histórias
+  if (!def.silent) c.s.lastEvent = c.date;
   count(c.s, "eventos");
   if (def.kind === "INFO" && !def.blocking) {
     // informativo: acontece e já entra no histórico (com as consequências, se houver)
@@ -219,6 +222,11 @@ function sweepPending(c: StoryCtx): void {
       c.s.pending = c.s.pending.filter((e) => e.id !== ev.id);
       continue;
     }
+    // ignorar era uma resposta: some sem efeito, sem histórico e sem aviso
+    if (def.silent && ev.expires && ev.expires < c.date) {
+      c.s.pending = c.s.pending.filter((e) => e.id !== ev.id);
+      continue;
+    }
     // com escolha, o prazo só corre com você jogando: o relógio te mostra antes de vencer
     if (ev.expires && ev.expires < c.date && (ev.kind === "INFO" || !ev.choices.length || isPresent(c.ctx, c.p.id))) {
       const fallback = ev.fallback ?? ev.choices[ev.choices.length - 1]?.id ?? "ok";
@@ -297,6 +305,19 @@ function contextual(c: StoryCtx): void {
 }
 
 /**
+ * De vez em quando, um político fictício do estado posta algo, e dá para responder. Sorteio à parte
+ * do resto: quem é mais conhecido é mais chamado, e nunca no dia de uma decisão que segura o tempo.
+ */
+function socialPost(c: StoryCtx): void {
+  const s = c.s;
+  if (s.pending.length >= 5 || s.pending.some((e) => e.blocking || e.def === SOCIAL_POST)) return;
+  if (c.since(SOCIAL_POST) < SOCIAL_REST || !c.rng.chance(postChance(c.p))) return;
+  const def = STORY_DEFS[SOCIAL_POST];
+  const b = guard(`when ${def.id}`, () => def.when(c), null);
+  if (b && fireEvent(c, def, b)) rememberPost(c, b);
+}
+
+/**
  * Roda o dia das histórias para todos os jogadores. No mundo compartilhado nas rodadas, a
  * história de cada jogador só anda nos dias que ele mesmo vive (storyDay): o dia do mundo não
  * mexe nela, e quem não jogou a rodada fica sem aqueles dias.
@@ -321,7 +342,10 @@ export function storyDay(ctx: Ctx, p: PersonRow): void {
   }
   sweepPending(c);
   runQueue(c);
-  if ((isPresent(ctx, p.id) || ctx.s.living?.has(p.id)) && !isJailed(c.st, ctx.date)) contextual(c);
+  if ((isPresent(ctx, p.id) || ctx.s.living?.has(p.id)) && !isJailed(c.st, ctx.date)) {
+    contextual(c);
+    socialPost(c);
+  }
   if (promote(p, c.st)) ctx.save("persons", p);
   ctx.save("person_states", c.st);
 }

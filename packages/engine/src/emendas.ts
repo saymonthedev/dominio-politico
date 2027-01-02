@@ -179,6 +179,13 @@ export function grantAmendment(ctx: Ctx, p: PersonRow, st: PersonStateRow, city:
   p.reputation = Math.max(0, Math.min(100, p.reputation + 1.5 * f));
   const name = cityName(ctx.s, city) ?? "a cidade";
   addBase(st, city, f);
+  // "a próxima vai para lá" (story/catalog/consequencias.ts): promessa cumprida, ninguém volta para cobrar
+  if (story.flags.emenda_prometida === city) {
+    delete story.flags.emenda_prometida;
+    p.reputation = Math.min(100, p.reputation + 1);
+    bumpApproval(p, st, ctx.date, 1.5, `Cumpriu a promessa de emenda para ${name}`);
+    ctx.notify(p.id, "Promessa cumprida", `A emenda que você tinha prometido para ${name} saiu. Quem ia cobrar agradeceu.`, "/jogo/governo");
+  }
   bumpApproval(p, st, ctx.date, 1.5 * f, `Emenda destinada a ${name}`);
   const value = amendmentValue(ctx, p.office_code!, `${p.id}:${used}:${ctx.date}`);
   const mayor = playerMayor(ctx, city);

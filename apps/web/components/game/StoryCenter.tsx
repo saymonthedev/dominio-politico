@@ -5,7 +5,7 @@ import type { StoryEvent } from "@dp/engine";
 import { usePopover } from "../a11y";
 import { Icon } from "../Icon";
 import { EventModal } from "./EventModal";
-import { deadline, KIND, markSeen, seenSet, STORY_INTRO, TAG } from "./story-ui";
+import { deadline, kindOf, markSeen, seenSet, STORY_INTRO, TAG } from "./story-ui";
 
 /** Um pop-up por vez em toda a tela (o relógio também abre os seus). */
 export function storyModalOpen(): boolean {
@@ -18,7 +18,7 @@ function clockBusy(): boolean {
 }
 
 function EventRow({ ev, today, onOpen }: { ev: StoryEvent; today: string; onOpen: () => void }) {
-  const kind = KIND[ev.kind];
+  const kind = kindOf(ev);
   const due = deadline(today, ev.expires);
   return (
     <li className={`sc__item sc__item--${kind.tone}`}>
@@ -30,8 +30,8 @@ function EventRow({ ev, today, onOpen }: { ev: StoryEvent; today: string; onOpen
           <b>{ev.title}</b>
           <small>
             {kind.label}
-            {ev.blocking ? " · segura o tempo" : ""}
-            {due ? ` · ${due}` : ""}
+            {ev.blocking ? " · segura o tempo" : ev.post ? " · responder é opcional" : ""}
+            {due && !ev.post ? ` · ${due}` : ""}
           </small>
         </span>
         <Icon name="chevron" size={16} />
@@ -90,10 +90,10 @@ export function StoryBell({ year, events, today }: { year: number; events: Story
 
   useEffect(() => setList(events), [events]);
 
-  // escolha que chegou enquanto você estava fora: aparece sozinha, uma vez por sessão
+  // escolha que chegou enquanto você estava fora: aparece sozinha, uma vez por sessão (post nas redes, não: responder é opcional)
   useEffect(() => {
     const seen = seenSet();
-    const urgent = events.find((e) => e.blocking && !seen.has(e.id)) ?? events.find((e) => e.kind !== "INFO" && e.choices.length > 0 && !seen.has(e.id));
+    const urgent = events.find((e) => e.blocking && !seen.has(e.id)) ?? events.find((e) => e.kind !== "INFO" && !e.post && e.choices.length > 0 && !seen.has(e.id));
     if (!urgent || clockBusy()) return;
     const t = setTimeout(() => {
       if (storyModalOpen() || clockBusy()) return;

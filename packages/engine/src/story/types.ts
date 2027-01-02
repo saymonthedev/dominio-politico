@@ -29,7 +29,8 @@ export type StoryTag =
   | "SAUDE"
   | "DINHEIRO"
   | "CASA"
-  | "LAZER";
+  | "LAZER"
+  | "REDES";
 
 export type ChoiceTone = "safe" | "bold" | "risky" | "illegal" | "neutral";
 
@@ -54,6 +55,13 @@ export interface StoryWho {
   role: string | null;
 }
 
+/** Publicação de um político fictício nas redes (a tela mostra como um post). */
+export interface StoryPost {
+  text: string;
+  likes: number;
+  comments: number;
+}
+
 /** Evento acontecendo agora para um personagem (pendente ou informativo). */
 export interface StoryEvent {
   id: string;
@@ -68,8 +76,10 @@ export interface StoryEvent {
   title: string;
   text: string;
   who?: StoryWho | null;
+  /** o acontecimento é uma publicação nas redes, escrita por `who` */
+  post?: StoryPost;
   choices: StoryChoice[];
-  /** contexto amarrado ao evento (ids, valores, nomes) */
+  /** contexto amarrado ao evento (ids, valores, nomes); `origem` e `origem_dia`: a ação do jogador que o causou */
   data: Record<string, string | number>;
   /** escolha aplicada quando o prazo vence */
   fallback?: string;

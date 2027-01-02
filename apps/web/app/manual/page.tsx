@@ -32,14 +32,15 @@ export default function Page() {
           icon: "zap",
           body: (
             <>
-              <p>No Painel, escolha quanto tempo passar: os dias correm um a um, com a rotina de cada dia, o salário no início do mês e as manchetes. No meio deles, a vida acontece: convites, crises no bairro, propostas, cobranças, oportunidades.</p>
+              <p>No Painel, o botão <b>Próximo dia</b> passa a rotina sozinho e para no primeiro dia com novidade: convites, crises no bairro, propostas, cobranças, oportunidades. Dá para pular mais tempo de uma vez (1 semana, 15 dias, 1 mês ou até o próximo marco), e as decisões param o relógio do mesmo jeito.</p>
               <div className="mini-grid">
                 <div><b>Decisão</b><span>o relógio para até você responder</span></div>
                 <div><b>Oportunidade</b><span>responda quando quiser, até o prazo</span></div>
                 <div><b>Informativo</b><span>só registra o que aconteceu</span></div>
                 <div><b>Sem resposta</b><span>vale a opção mais passiva</span></div>
               </div>
-              <p>Os acontecimentos dependem de quem você é e do momento: profissão, dinheiro, reputação, partido, cargo, campanha, contatos e o que você escolheu antes. Muitas histórias continuam semanas ou meses depois. Nenhuma opção é sempre a melhor, e as consequências aparecem no pop-up e no histórico da Carreira.</p>
+              <p>Os acontecimentos dependem de quem você é e do momento: profissão, dinheiro, reputação, partido, cargo, campanha, contatos e o que você escolheu antes. Muitas histórias continuam semanas ou meses depois, e as suas ações também: uma conversa vaza, um bairro cobra a promessa, a cidade que ficou sem emenda reclama. O pop-up diz de qual ação veio. Nenhuma opção é sempre a melhor, e as consequências aparecem no pop-up e no histórico da Carreira.</p>
+              <p>Políticos do jogo também postam e marcam você nas redes: apoie, rebata, faça graça ou ignore. Responder é opcional, e os posts aparecem mais conforme a sua visibilidade cresce.</p>
             </>
           ),
         },

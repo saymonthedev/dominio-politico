@@ -1,6 +1,5 @@
 import { cookies } from "next/headers";
 import { addDays, betweenTitle, electionNight, genderize, genderizeEvent, genderOf, missionsView, pendingOf, roundDue, roundView, stageTitle, startView, type EconomyRow, type NewsRow, type PartyRow, type StartStepId } from "@dp/engine";
-import { CareerTrack } from "@/components/game/CareerTrack";
 import { NewsList } from "@/components/game/NewsList";
 import { Empty, GameHeader, Kpi, MeterRow, Panel, Pill } from "@/components/game/Page";
 import { QuickAction } from "@/components/game/QuickAction";
@@ -14,7 +13,7 @@ import { StoryInbox } from "@/components/game/StoryCenter";
 import { Icon } from "@/components/Icon";
 import { PersonAvatar } from "@/components/PersonAvatar";
 import { fmtDate, fmtDec, fmtMoney, fmtPct } from "@/lib/format";
-import { agenda, careerSteps, pending, type Step } from "@/lib/game-view";
+import { agenda, pending } from "@/lib/game-view";
 import { getSession, playerState, requireMe } from "@/lib/game";
 import { photoOf } from "@/lib/photos";
 import { worldClock } from "@/lib/sim";
@@ -64,7 +63,6 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
         others: clockNow.others,
       }
     : null;
-  const steps = careerSteps(state, me.person, st, year);
   const todo = pending(state, meNow, st);
   const cal = agenda(state, me.person, 7, myDate);
   const news = (newsQ.data ?? []) as NewsRow[];
@@ -134,7 +132,7 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
       title: "Passe o tempo",
       text: round
         ? "Neste mundo o tempo anda em rodadas de 2 horas. Em cada rodada você vive os seus dias aqui no Painel, no seu ritmo, até 2 meses de jogo (1 semana nas rodadas da madrugada). Quando as 2 horas acabam, o mundo anda para todos e os dias que você não viveu ficam para trás."
-        : "Neste mundo só seu, o tempo para enquanto você não joga. Avance dias aqui no Painel e veja o que aconteceu no Brasil.",
+        : "Neste mundo só seu, o tempo para enquanto você não joga. Use o botão Próximo dia, aqui no Painel: a rotina passa sozinha e o relógio para quando algo acontece.",
       href: `${base}#tempo`,
       cta: "Ir para o relógio",
       ...startOf("tempo"),
@@ -198,7 +196,7 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
 
   return (
     <>
-      <GameHeader kicker="Painel" icon="home" title={`Olá, ${firstName}`} lede={`${stageTitle(me.person.stage, g)}${me.party ? ` do ${me.party.acronym}` : ""}${job ? `, ${genderize(job, g)}` : ""}, ${Number(myDate.slice(0, 4)) - me.person.birth_year} anos. Veja o que fazer agora, passe o tempo e acompanhe o país.`}>
+      <GameHeader kicker="Painel" icon="home" title={`Olá, ${firstName}`} lede={`${stageTitle(me.person.stage, g)}${me.party ? ` do ${me.party.acronym}` : ""}${job ? `, ${genderize(job, g)}` : ""}, ${Number(myDate.slice(0, 4)) - me.person.birth_year} anos. Passe os dias, responda ao que acontece e acompanhe o país.`}>
         <a className="ui-btn ui-btn--gold" href={`/jogo/${year}/carreira`}>
           <Icon name="play" size={16} /> <span>Agir na carreira</span>
         </a>
@@ -214,44 +212,39 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
         <TimeMachine year={year} date={myDate} energy={me.state.energy} next={nextMark} today={todayMarks} pending={storyPending} agenda={schedulable} round={round} />
       </div>
 
-      <div className="ggrid ggrid--main">
+      <div className="ggrid ggrid--main ggrid--painel">
         <div className="gstack">
-          <Panel title="Seu momento" icon="star" tone="dark">
-            <CareerTrack stage={me.person.stage} dark />
-            <div className="steps2">
-              {steps.map((s, i) => (
-                <StepCard key={i} step={s} year={year} first={i === 0} />
-              ))}
-            </div>
-          </Panel>
-
           <Panel className="pn-news" title="Manchetes" icon="newspaper" href={`/jogo/${year}/noticias`} hrefLabel="Todas as notícias">
             {news.length ? <NewsList news={news.slice(0, 8)} compact lead /> : <Empty icon="newspaper" title="O noticiário ainda está sendo impresso" />}
+          </Panel>
+
+          <Panel className="pn-house" title="Câmara dos Deputados" icon="users" href={`/jogo/${year}/partidos`} hrefLabel="Partidos">
+            <div className="seatbar" aria-label="Composição da Câmara">
+              {top.map((p) => (
+                <span key={p.id} style={{ flex: p.seats.camara, background: p.color }} title={`${p.acronym}: ${p.seats.camara}`} />
+              ))}
+              {others > 0 && <span style={{ flex: others, background: "var(--linha)" }} title={`Outros: ${others}`} />}
+            </div>
+            <div className="seatlegend">
+              {top.map((p) => (
+                <a key={p.id} href={`/jogo/${year}/partidos/${p.id}`}>
+                  <i className="dot" style={{ background: p.color }} />
+                  {p.acronym} <b className="mono">{p.seats.camara}</b>
+                </a>
+              ))}
+              {others > 0 && (
+                <span>
+                  <i className="dot" style={{ background: "var(--linha)" }} />
+                  outros <b className="mono">{others}</b>
+                </span>
+              )}
+            </div>
           </Panel>
         </div>
 
         <div className="gstack">
           <Panel className={storyPending.length ? undefined : "is-empty-m"} title={<Term k="Acontecimento">Acontecimentos</Term>} icon="zap" tone={storyPending.some((e) => e.blocking) ? "gold" : undefined} aside={storyPending.length ? <Pill tone="gold">{storyPending.length}</Pill> : undefined} href={`/jogo/${year}/carreira#historia`} hrefLabel="Histórico">
             <StoryInbox year={year} events={storyPending} today={myDate} />
-          </Panel>
-
-          <Panel title="Missões da semana" icon="flag" aside={missions.all ? <Pill tone="ok">semana completa</Pill> : <span className="muted small">{missions.items.filter((x) => x.done).length} de {missions.items.length}</span>}>
-            <ul className="missions">
-              {missions.items.map((x) => (
-                <li key={x.id} className={x.done ? "is-done" : undefined}>
-                  <div>
-                    <b>{x.label}</b>
-                    <small>
-                      {x.done ? "Cumprida" : `${x.count} de ${x.goal}`} · +{x.reward.energy} de energia{x.reward.capital ? `, +${x.reward.capital} de capital político` : ""}
-                    </small>
-                  </div>
-                  <i aria-hidden="true">
-                    <em style={{ width: `${Math.round((x.count / x.goal) * 100)}%` }} />
-                  </i>
-                </li>
-              ))}
-            </ul>
-            <p className="muted small" style={{ margin: "8px 0 0" }}>Cumprindo as três, você ganha +1 de reputação. As missões trocam a cada semana do jogo.</p>
           </Panel>
 
           <Panel className={pendCount ? undefined : "is-empty-m"} title="Pendências" icon="inbox" tone={pendCount ? "gold" : undefined} aside={pendCount ? <Pill tone="gold">{pendCount}</Pill> : undefined}>
@@ -356,30 +349,26 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
             {!todo.invites.length && !todo.requests.length && !todo.offers.length && !todo.investigations && !inCrisis && !todo.partyRequests.length && !todo.founding && <p className="muted small">Nada esperando por você agora.</p>}
           </Panel>
 
-          <Panel title="Agenda" icon="calendar" href={`/jogo/${year}/eleicoes`} hrefLabel="Calendário">
-            {cal.length ? (
-              <ul className="agenda">
-                {cal.map((a, i) => (
-                  <li key={i} className={`agenda__item agenda__item--${a.tone}`}>
-                    <span className="agenda__days">
-                      <b>{a.days === 0 ? "hoje" : a.days}</b>
-                      {a.days > 0 && <small>{a.days === 1 ? "dia" : "dias"}</small>}
-                    </span>
-                    <div>
-                      <b>{a.term ? <Term k={a.term}>{a.title}</Term> : a.title}</b>
-                      <span>
-                        {fmtDate(a.date)} · {a.detail}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted small">Sem datas marcadas.</p>
-            )}
+          <Panel className="pn-missions" title="Missões da semana" icon="flag" aside={missions.all ? <Pill tone="ok">semana completa</Pill> : <span className="muted small">{missions.items.filter((x) => x.done).length} de {missions.items.length}</span>}>
+            <ul className="missions">
+              {missions.items.map((x) => (
+                <li key={x.id} className={x.done ? "is-done" : undefined}>
+                  <div>
+                    <b>{x.label}</b>
+                    <small>
+                      {x.done ? "Cumprida" : `${x.count} de ${x.goal}`} · +{x.reward.energy} de energia{x.reward.capital ? `, +${x.reward.capital.toLocaleString("pt-BR")} de capital político` : ""}
+                    </small>
+                  </div>
+                  <i aria-hidden="true">
+                    <em style={{ width: `${Math.round((x.count / x.goal) * 100)}%` }} />
+                  </i>
+                </li>
+              ))}
+            </ul>
+            <p className="muted small" style={{ margin: "8px 0 0" }}>Cumprindo as três, você ganha +1 de reputação. As missões trocam a cada semana do jogo.</p>
           </Panel>
 
-          <Panel title="Brasil hoje" icon="landmark" href={`/jogo/${year}/economia`} hrefLabel="Economia">
+          <Panel className="pn-country" title="Brasil hoje" icon="landmark" href={`/jogo/${year}/economia`} hrefLabel="Economia">
             {pres && (
               <div className="presbox">
                 <PersonAvatar name={pres.name} color={presParty?.color} photo={photoOf(pres)} size={44} />
@@ -402,29 +391,6 @@ export default async function Painel({ params }: { params: Promise<{ ano: string
               </div>
             )}
           </Panel>
-
-          <Panel title="Câmara dos Deputados" icon="users" href={`/jogo/${year}/partidos`} hrefLabel="Partidos">
-            <div className="seatbar" aria-label="Composição da Câmara">
-              {top.map((p) => (
-                <span key={p.id} style={{ flex: p.seats.camara, background: p.color }} title={`${p.acronym}: ${p.seats.camara}`} />
-              ))}
-              {others > 0 && <span style={{ flex: others, background: "var(--linha)" }} title={`Outros: ${others}`} />}
-            </div>
-            <div className="seatlegend">
-              {top.map((p) => (
-                <a key={p.id} href={`/jogo/${year}/partidos/${p.id}`}>
-                  <i className="dot" style={{ background: p.color }} />
-                  {p.acronym} <b className="mono">{p.seats.camara}</b>
-                </a>
-              ))}
-              {others > 0 && (
-                <span>
-                  <i className="dot" style={{ background: "var(--linha)" }} />
-                  outros <b className="mono">{others}</b>
-                </span>
-              )}
-            </div>
-          </Panel>
         </div>
       </div>
     </>
@@ -437,29 +403,5 @@ function PartyDot({ party }: { party: PartyRow }) {
       <i className="dot" style={{ background: party.color }} />
       {party.acronym}
     </span>
-  );
-}
-
-function StepCard({ step, year, first }: { step: Step; year: number; first: boolean }) {
-  return (
-    <div className={`step2${first ? " step2--main" : ""}`}>
-      <div className="step2__text">
-        <b>{step.title}</b>
-        <p>{step.detail}</p>
-        {step.progress && (
-          <div className="step2__progress">
-            <MeterRow label={step.progress.label} value={step.progress.value} max={step.progress.goal} goal={step.progress.goal} tone="gold" />
-          </div>
-        )}
-      </div>
-      <div className="step2__cta">
-        {step.action && <QuickAction year={year} action={step.action.id} params={step.action.params} label={step.action.label} tone={first ? "gold" : "on-dark"} icon="play" />}
-        {step.href && (
-          <a className={`ui-btn ui-btn--sm ${first && !step.action ? "ui-btn--gold" : "ui-btn--on-dark"}`} href={step.href.to}>
-            <span>{step.href.label}</span> <Icon name="arrow" size={14} />
-          </a>
-        )}
-      </div>
-    </div>
   );
 }

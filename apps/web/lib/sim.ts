@@ -1260,8 +1260,8 @@ async function fastForwardRaw(worldId: string, days: number, userId: string): Pr
 export interface StepAdvanceResult extends FastForwardResult {
   /** diário do período: um item por dia vivido */
   diary?: DayDigest[];
-  /** por que parou antes do fim: decisão que segura o tempo, fim da carreira ou limite de processamento */
-  stop?: "decisao" | "fim" | "limite" | "rodada" | null;
+  /** por que parou antes do fim: decisão que segura o tempo, fim da carreira, limite de processamento ou dia com novidade */
+  stop?: "decisao" | "fim" | "limite" | "rodada" | "novidade" | null;
   /** acontecimento que fez o relógio parar (aparece na tela na hora) */
   stopOn?: string;
   /** dia de votação no período: a apuração da disputa do jogador e das principais do dia */
@@ -1285,10 +1285,11 @@ function activePlayer(state: WorldState, userId: string) {
  * Passar o tempo vivendo cada dia: o relógio automático alcança o presente
  * (sem acontecimentos sorteados) e então os dias pedidos passam um a um para o
  * jogador, parando quando surge uma decisão que segura o tempo. A tela anima
- * o diário e, depois da resposta, pede o resto dos dias.
+ * o diário e, depois da resposta, pede o resto dos dias. Com `untilEvent` (o botão
+ * "Próximo dia"), os dias de rotina passam sozinhos e para no primeiro com novidade.
  */
-async function advanceStepRaw(worldId: string, days: number, userId: string): Promise<StepAdvanceResult> {
-  if (modeOfWorld(worldId) === "SHARED") return livePersonal(worldId, days, userId);
+async function advanceStepRaw(worldId: string, days: number, userId: string, untilEvent = false): Promise<StepAdvanceResult> {
+  if (modeOfWorld(worldId) === "SHARED") return livePersonal(worldId, days, userId, untilEvent);
   if (!Number.isInteger(days) || days < 1 || days > 31) return { ok: false, message: "Escolha entre 1 e 31 dias.", days: 0 };
   const w = await openWorld(worldId);
   if (!w) return { ok: false, message: "O mundo está processando outro avanço. Tente em instantes.", days: 0 };
@@ -1306,7 +1307,7 @@ async function advanceStepRaw(worldId: string, days: number, userId: string): Pr
     const clock = await advanceClock(worldId, state, { maxTicks: 0, budgetMs: 0 });
     const from = state.world.game_date;
     // os dias vividos pelo jogador, um a um (o relógio deste mundo só anda assim)
-    const step = await stepDaysAsync(state, me.id, { days, budgetMs: 20_000, now: () => Date.now(), tolerant: true }, breathe);
+    const step = await stepDaysAsync(state, me.id, { days, budgetMs: 20_000, now: () => Date.now(), tolerant: true, untilEvent }, breathe);
     const manual = step.ticks;
     state.world.anchor_tick = state.world.tick;
     state.world.anchor_real_at = now;
@@ -1359,7 +1360,7 @@ async function advanceStepRaw(worldId: string, days: number, userId: string): Pr
  * Mundo compartilhado: o jogador vive os próprios dias, até o fim da rodada. O mundo não anda (ele
  * vira a cada 2 horas, para todos); a história, a energia e os prazos do jogador, sim.
  */
-async function livePersonal(worldId: string, days: number, userId: string): Promise<StepAdvanceResult> {
+async function livePersonal(worldId: string, days: number, userId: string, untilEvent = false): Promise<StepAdvanceResult> {
   if (!Number.isInteger(days) || days < 1 || days > 62) return { ok: false, message: "Escolha entre 1 e 62 dias.", days: 0 };
   const w = await openWorld(worldId);
   if (!w) return { ok: false, message: "O mundo está ocupado (outro avanço ou a virada da rodada). Tente de novo em instantes.", days: 0 };
@@ -1384,7 +1385,7 @@ async function livePersonal(worldId: string, days: number, userId: string): Prom
     }
     const before = snapshotOf(state, userId);
     const from = personalDay(state, me.id).date;
-    const step = await stepDaysAsync(state, me.id, { days, budgetMs: 20_000, now: () => Date.now(), tolerant: true, personalCap: state.world.stats.round_cap }, breathe);
+    const step = await stepDaysAsync(state, me.id, { days, budgetMs: 20_000, now: () => Date.now(), tolerant: true, personalCap: state.world.stats.round_cap, untilEvent }, breathe);
     changes.merge(step.ctx.changes);
     dirty = true;
     await persist(worldId, changes, expected, state, w.holder);
@@ -1663,7 +1664,7 @@ function inGender<T extends FastForwardResult & Partial<StepAdvanceResult>>(r: T
     note: genderize(r.note, g),
     notifications: r.notifications?.map((n) => ({ ...n, title: genderize(n.title, g), body: genderize(n.body, g) })),
     pending: r.pending?.map((ev) => genderizeEvent(ev, g)),
-    diary: r.diary?.map((d) => ({ ...d, line: genderize(d.line, g), events: d.events.map((e) => genderizeLog(e, g)), pending: d.pending.map((x) => ({ ...x, title: genderize(x.title, g) })) })),
+    diary: r.diary?.map((d) => ({ ...d, line: genderize(d.line, g), events: d.events.map((e) => genderizeLog(e, g)), pending: d.pending.map((x) => ({ ...x, title: genderize(x.title, g) })), notes: d.notes?.map((n) => ({ ...n, title: genderize(n.title, g), body: genderize(n.body, g) })) })),
     // a etapa já como a tela mostra ("Filiada"); a tela só compara antes e depois
     before: r.before ? { ...r.before, stage: stageTitle(r.before.stage, g) } : r.before,
     after: r.after ? { ...r.after, stage: stageTitle(r.after.stage, g) } : r.after,
@@ -1675,8 +1676,8 @@ export async function fastForward(worldId: string, days: number, userId: string)
   return inGender(r, await playerGender(worldId, userId));
 }
 
-export async function advanceStep(worldId: string, days: number, userId: string): Promise<StepAdvanceResult> {
-  const r = await advanceStepRaw(worldId, days, userId);
+export async function advanceStep(worldId: string, days: number, userId: string, untilEvent = false): Promise<StepAdvanceResult> {
+  const r = await advanceStepRaw(worldId, days, userId, untilEvent);
   return inGender(r, await playerGender(worldId, userId));
 }
 

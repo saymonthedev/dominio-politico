@@ -10,8 +10,9 @@ import type { PersonRow, PersonStateRow } from "./types";
  * Aprovação popular de quem tem mandato (0–100). Começa perto da metade na posse
  * (com o embalo da vitória), sobe e desce com o que o mandato entrega — propostas
  * aprovadas, emendas, obras, votos alinhados ao eleitorado — e com o que desgasta:
- * escândalo, ausência, voto contra a base, ostentação. Todo mês ela volta um pouco
- * para o "chão" da reputação e, no Executivo, para o humor com a economia.
+ * escândalo, ausência, voto contra a base, ostentação. Acima da metade, cada entrega rende
+ * menos: muito bem avaliado é raro e dá trabalho. Todo mês ela volta um pouco para o "chão"
+ * da reputação e, no Executivo, para o humor com a economia.
  * Na reeleição, pesa direto no voto.
  */
 
@@ -63,13 +64,19 @@ export function ensureApproval(p: PersonRow, st: PersonStateRow, date: ISODate):
   s.approval_log = [{ on: date, delta: 0, cause: `Início do mandato de ${OFFICES[p.office_code].name.toLowerCase()}` }, ...(s.approval_log ?? [])].slice(0, LOG);
 }
 
+/** Perto do topo, agradar mais gente é cada vez mais difícil. Quedas valem por inteiro. */
+export function approvalGain(before: number, delta: number): number {
+  if (delta <= 0) return delta;
+  return delta * Math.max(0.2, Math.min(1, 1 - (before - 50) / 38));
+}
+
 /** Mexe na aprovação e anota o motivo (a tela mostra o porquê). */
 export function bumpApproval(p: PersonRow, st: PersonStateRow, date: ISODate, delta: number, cause: string): number {
   if (!p.office_code || !delta) return 0;
   ensureApproval(p, st, date);
   const s = st.story!;
   const before = s.approval ?? 50;
-  s.approval = r1(clamp(before + delta));
+  s.approval = r1(clamp(before + approvalGain(before, delta)));
   const real = r1(s.approval - before);
   if (real) s.approval_log = [{ on: date, delta: real, cause }, ...(s.approval_log ?? [])].slice(0, LOG);
   return real;

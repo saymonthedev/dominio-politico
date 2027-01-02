@@ -7,7 +7,9 @@ import { OFFICES, type OfficeCode } from "../ruleset";
 import type { Ctx } from "../state";
 import { leavePublicLife } from "../sucessao";
 import type { PersonRow } from "../types";
+import { partyPostOf } from "../partypost";
 import type { StoryCtx } from "./context";
+import { monthlyAttributes } from "./effects";
 import { ensureApproval } from "../approval";
 import { archiveProposals } from "../gabinete";
 import { ensureHousing, netWorth } from "../housing";
@@ -71,6 +73,8 @@ export function dailyLife(c: StoryCtx): void {
     const campaigning = c.phase === "CAMPANHA" || c.phase === "RETA_FINAL" || c.phase === "SEGUNDO_TURNO";
     if (p.reputation > 55) p.reputation = Math.round((p.reputation - (p.reputation - 55) * 0.03) * 10) / 10;
     if (p.visibility > 5) p.visibility = Math.round((p.visibility - (p.visibility - 5) * 0.04) * 10) / 10;
+    // contatos esfriam, o treino enferruja e a causa esquece quem some: cai pouco, e só nos meses vividos
+    monthlyAttributes(c.st, !!partyPostOf(c.ctx.s, p, c.st));
     if (!campaigning && !p.office_code) for (const uf of Object.keys(c.st.reach)) c.st.reach[uf] = Math.round(c.st.reach[uf] * 0.985 * 10_000) / 10_000;
     c.ctx.save("persons", p);
   }

@@ -17,7 +17,7 @@ import { CareerEndModal } from "./CareerEnd";
 import { EventModal } from "./EventModal";
 import { NEWS_CATEGORIES } from "./NewsList";
 import { Planner, type PlannedAction } from "./Planner";
-import { dayShort, KIND, TAG } from "./story-ui";
+import { dayShort, KIND, kindOf, TAG } from "./story-ui";
 import { useToast } from "./Toaster";
 import { Urna, urnaVotes } from "./Urna";
 
@@ -30,15 +30,26 @@ const STAGE: Record<string, string> = {
   PRE_CANDIDATO: "Pré-candidato(a)", CANDIDATO: "Candidato(a)", MANDATO: "Em mandato",
 };
 
-const OPTIONS = [
-  { days: 1, label: "1 dia", hint: "um passo de cada vez" },
-  { days: 7, label: "1 semana", hint: "a semana dia a dia" },
-  { days: 15, label: "15 dias", hint: "meio mês de vida" },
-  { days: 30, label: "1 mês", hint: "o mês inteiro, com pausas" },
+/** "Próximo dia": quantos dias de rotina seguidos passam sozinhos, no máximo. */
+const QUIET_MAX = 15;
+/** Linhas que o diário do "Próximo dia" guarda na tela. */
+const DIARY_MAX = 40;
+
+/** Saltos maiores, embaixo do botão principal (sempre com pausa nas decisões). */
+const JUMPS = [
+  { days: 1, label: "Só 1 dia" },
+  { days: 7, label: "1 semana" },
+  { days: 15, label: "15 dias" },
+  { days: 30, label: "1 mês" },
 ];
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * DAY);
 const short = (d: Date) => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+/** "25 nov"; em outro ano, com o ano: "1 jan 2028" */
+const shortUntil = (from: string, days: number) => {
+  const d = addDays(from, days);
+  return d.getUTCFullYear() === Number(from.slice(0, 4)) ? short(d) : `${short(d)} ${d.getUTCFullYear()}`;
+};
 const shortIso = (iso?: string) => (iso ? short(new Date(`${iso}T12:00:00Z`)) : "");
 const longIso = (iso?: string) => {
   if (!iso) return "";
@@ -126,10 +137,27 @@ function mergeChunks(chunks: StepAdvanceResult[]): FastForwardResult | null {
   };
 }
 
-/** Passar o tempo nos mundos do próprio jogador: os dias passam um a um, com pausa nas decisões. */
+/** A resposta dada no "Próximo dia" entra na linha daquele dia do diário (não há resumo grande depois). */
+function withAnswer(list: DayDigest[], ev: StoryEvent, res: DecideResult): DayDigest[] {
+  return list.map((d, i) =>
+    i < list.length - 1
+      ? d
+      : {
+          ...d,
+          pending: d.pending.filter((x) => x.id !== ev.id),
+          events: [...d.events, { id: ev.id, def: ev.def, title: ev.title, outcome: `${res.choiceLabel ? `Você respondeu "${res.choiceLabel}". ` : ""}${res.outcome ?? ""}`, kind: ev.kind, tags: ev.tags, deltas: res.deltas }],
+        },
+  );
+}
+
 const isoPlus = (iso: string, n: number) => addDays(iso, n).toISOString().slice(0, 10);
 const daysFrom = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / DAY);
 
+/**
+ * Passar o tempo: o botão principal é o "Próximo dia" (a rotina passa sozinha e o relógio para no
+ * primeiro dia com novidade); os saltos maiores ficam embaixo. Os dias passam um a um, com pausa
+ * nas decisões.
+ */
 export function TimeMachine({ year, date, energy, next, pending = [], agenda = [], today: todayMarks = [], round = null }: TimeMachineProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [diary, setDiary] = useState<DayDigest[]>([]);
@@ -143,7 +171,11 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
   const [openWaiting, setOpenWaiting] = useState<StoryEvent | null>(null);
   const [pauseAsked, setPauseAsked] = useState(false);
   const paused = useRef(false);
-  // fim do período pedido e ações agendadas para dias dele
+  // "Próximo dia": sem o resumo grande no fim, e o diário continua de um clique para o outro
+  const [byDay, setByDay] = useState(false);
+  const dayRef = useRef(false);
+  // começo e fim do período pedido e ações agendadas para dias dele
+  const fromRef = useRef(date);
   const endRef = useRef(date);
   const planRef = useRef<PlannedAction[]>([]);
   const [planning, setPlanning] = useState<number | null>(null);
@@ -161,14 +193,15 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
   const listRef = useRef<HTMLOListElement>(null);
   const router = useRouter();
   const toast = useToast();
-  const today = new Date(`${date}T12:00:00Z`);
-  const toNext = next ? Math.round((Date.parse(`${next.date}T12:00:00Z`) - today.getTime()) / DAY) : null;
   const waiting = pending.find((e) => e.blocking) ?? null;
   const live = phase !== "idle";
-  const current = live && shown > 0 ? diary[shown - 1].date : date;
+  // depois de um "Próximo dia", a página nova demora um instante: até lá vale o último dia do diário
+  const seen = shown > 0 ? diary[Math.min(shown, diary.length) - 1]?.date : undefined;
+  const current = seen && seen > date ? seen : date;
   const cur = new Date(`${current}T12:00:00Z`);
+  const toNext = next ? daysFrom(current, next.date) : null;
   // rodada: dias que ainda dá para viver (até o último dia da rodada)
-  const left = round ? Math.max(0, daysFrom(date, round.capDate)) : Infinity;
+  const left = round ? Math.max(0, daysFrom(current, round.capDate)) : Infinity;
   // a hora só no navegador (o servidor e a tela não brigam pelo texto)
   const [nowMs, setNowMs] = useState<number | null>(null);
   const [polls, setPolls] = useState(0);
@@ -209,7 +242,11 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
   useEffect(() => setPolls(0), [round?.worldDate]);
 
   const finish = () => {
-    setPhase("summary");
+    if (dayRef.current) {
+      // próximo dia: o diário fica na tela e o botão já está pronto para o dia seguinte
+      celebrateStage(mergeChunks(chunks));
+      setPhase("idle");
+    } else setPhase("summary");
     router.refresh();
   };
 
@@ -222,11 +259,11 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
 
   const fetchChunk = async (n: number) => {
     setPhase("loading");
-    const r = await advanceDays(year, n);
+    const r = await advanceDays(year, n, dayRef.current).catch((): StepAdvanceResult => ({ ok: false, message: "A conexão falhou. Tente de novo em instantes.", days: 0 }));
     if (!r.ok) {
       if (r.stop === "fim") return showEnd();
       toast({ tone: "err", title: "Não foi possível passar o tempo", body: r.message });
-      if (chunks.length) finish();
+      if (chunks.length && !dayRef.current) finish();
       else setPhase("idle");
       return;
     }
@@ -237,7 +274,7 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
   };
 
   /** Data em que o relógio está agora (depois do último pedaço). */
-  const at = () => last.current?.to ?? date;
+  const at = () => last.current?.to ?? fromRef.current;
 
   /** Executa as ações agendadas para os dias já alcançados e as põe no diário. */
   const runDue = async (cur: string) => {
@@ -275,22 +312,32 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
     void fetchChunk(Math.min(left, nextPlan ? daysFrom(cur, nextPlan) : left, 31));
   };
 
-  const go = (days: number, plan: PlannedAction[] = []) => {
+  const go = (days: number, plan: PlannedAction[] = [], untilEvent = false) => {
     pause(false);
     setFast(false);
-    setDiary([]);
-    setShown(0);
+    // o diário do "Próximo dia" continua de onde estava; o de um salto começa do zero
+    setDiary((d) => (untilEvent ? d.slice(-DIARY_MAX) : []));
+    setShown(untilEvent ? Math.min(diary.length, DIARY_MAX) : 0);
     setChunks([]);
     setDecided([]);
     setRequested(days);
+    dayRef.current = untilEvent;
+    setByDay(untilEvent);
     last.current = null;
-    endRef.current = isoPlus(date, days);
+    fromRef.current = current;
+    endRef.current = isoPlus(current, days);
     planRef.current = plan;
     void proceed();
   };
 
-  /** Botão de avanço: em época de eleição, pergunta antes o que fazer no período. */
+  /** Salto maior: em época de eleição, pergunta antes o que fazer no período. */
   const start = (days: number) => (agenda.length ? setPlanning(days) : go(days));
+
+  /** "Próximo dia": vive um dia; se for de rotina, segue até o primeiro com novidade (ou até um marco do calendário). */
+  const nextDay = () => {
+    if (live) return;
+    go(Math.min(QUIET_MAX, left, toNext !== null && toNext >= 1 ? toNext : QUIET_MAX), [], true);
+  };
 
   /** Depois de mostrar um pedaço: decisão, fim da carreira, próximo pedaço ou resumo. */
   const afterChunk = () => {
@@ -299,8 +346,8 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
     // o trecho terminou de passar na tela: a barra lateral acompanha o dia em que o relógio está
     publishVitals(r.vitals);
     if (r.stop === "fim") return showEnd();
-    // viveu até o último dia da rodada: o resto vem na próxima
-    if (r.stop === "rodada") return finish();
+    // viveu até o último dia da rodada (o resto vem na próxima) ou chegou a um dia com novidade
+    if (r.stop === "rodada" || r.stop === "novidade") return finish();
     // decisões que seguram o tempo e qualquer escolha nova: aparecem na hora
     const block = r.pending?.find((e) => e.blocking) ?? (r.stopOn ? r.pending?.find((e) => e.id === r.stopOn) : undefined);
     if (block) {
@@ -334,7 +381,7 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
         return;
       }
       const busy = d.events.length + d.pending.length;
-      const delay = fast ? 30 : busy ? 620 : d.headline ? 170 : 90;
+      const delay = fast ? 30 : busy ? (byDay ? 280 : 620) : d.headline ? 170 : 90;
       const t = setTimeout(() => setShown((n) => n + 1), delay);
       return () => clearTimeout(t);
     }
@@ -345,11 +392,12 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [shown]);
+  }, [shown, diary]);
 
   const onDecided = (res: DecideResult) => {
     const ev = decision;
     setDecided((d) => [...d, { title: ev?.title ?? "", choice: res.choiceLabel, outcome: res.outcome, deltas: res.deltas }]);
+    if (dayRef.current && ev) setDiary((d) => withAnswer(d, ev, res));
     setDecision(null);
     if (res.ended) return showEnd();
     const nextBlock = res.pending?.find((e) => e.blocking);
@@ -357,14 +405,20 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
       setDecision(nextBlock);
       return;
     }
+    // próximo dia: respondeu, o dia acabou (a menos que a decisão já esperasse antes de o dia começar)
+    if (dayRef.current && (last.current?.days ?? 0) > 0) return finish();
     void proceed();
   };
 
-  const reset = () => {
-    // subiu de etapa no período: comemora depois do resumo
-    const b = report?.before;
-    const a = report?.after;
+  /** Subiu de etapa no período: comemora depois do resumo (ou no fim do dia). */
+  const celebrateStage = (r: FastForwardResult | null) => {
+    const b = r?.before;
+    const a = r?.after;
     if (b && a && b.stage !== a.stage) window.dispatchEvent(new CustomEvent("dp:milestone", { detail: { stage: { from: b.stage, to: a.stage } } }));
+  };
+
+  const reset = () => {
+    celebrateStage(report);
     pause(false);
     setPhase("idle");
     setDiary([]);
@@ -376,169 +430,178 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
 
   const remaining = Math.max(0, daysFrom(last.current?.to ?? date, endRef.current));
   const report = phase === "summary" ? mergeChunks(chunks) : null;
-  const opportunities = (last.current?.pending ?? []).filter((e) => !e.blocking).length;
-  // saltos que cabem (na rodada, só os que não passam do fim dela) e as opções da faixa larga
-  const jumps = OPTIONS.filter((o) => o.days < left);
-  const toRoundEnd = !!round && left > 0;
-  const toMarco = next && toNext !== null && toNext >= 1 && toNext < left ? toNext : null;
+  const opportunities = (last.current?.pending ?? []).filter((e) => !e.blocking && !e.post).length;
+  // saltos que cabem (na rodada, só os que não passam do fim dela), o fim da rodada e o próximo marco
+  const jumps: Array<{ key: string; label: string; days: number; title?: string }> = [
+    ...JUMPS.filter((o) => o.days < left).map((o) => ({ key: `d${o.days}`, ...o })),
+    ...(round && left > 0 ? [{ key: "rodada", label: "Fim da rodada", days: left, title: left === 1 ? "O último dia que falta nesta rodada" : `Os ${left} dias que faltam nesta rodada, com pausa nas decisões` }] : []),
+    ...(next && toNext !== null && toNext >= 1 && toNext < left ? [{ key: "marco", label: "Próximo marco", days: toNext, title: next.label }] : []),
+  ];
+  const diaryRows = diary.slice(0, shown);
 
   return (
-    <section className={`tm${live ? " is-live" : ""}`} aria-labelledby="tm-title">
-      <div className="tm__now">
-        <span className="tm__kicker">
-          <Icon name="clock" size={14} /> {live ? "Vivendo os dias" : round ? "Seus dias na rodada" : "Passar o tempo"}
-        </span>
-        <h2 id="tm-title" aria-live={live ? "polite" : undefined}>
-          <small>{WEEKDAY[cur.getUTCDay()].replace(/^./, (c) => c.toUpperCase())}</small>
-          <span key={current} className={live ? "tm__date-tick" : undefined}>
-            {cur.getUTCDate()} de {MONTHS_LONG[cur.getUTCMonth()]} de {cur.getUTCFullYear()}
+    <>
+      <section className={`tm${live ? " is-live" : ""}${byDay ? " is-day" : ""}`} aria-labelledby="tm-title">
+        <div className="tm__now">
+          <span className="tm__kicker">
+            <Icon name="clock" size={14} /> {live ? "Vivendo os dias" : round ? "Seus dias na rodada" : "Passar o tempo"}
           </span>
-        </h2>
-        {live ? (
-          <p>
-            {phase === "loading" ? "O país está andando…" : phase === "voting" ? "Dia de votação: sua vez na urna." : phase === "counting" ? "Dia de votação: a apuração está saindo." : phase === "deciding" ? "O tempo parou: há uma decisão esperando você." : phase === "paused" ? `Pausado. Faltam ${remaining} dia(s).` : `${shown} de ${requested} dia(s)`}
-          </p>
+          <h2 id="tm-title" aria-live={live ? "polite" : undefined}>
+            <small>{WEEKDAY[cur.getUTCDay()].replace(/^./, (c) => c.toUpperCase())}</small>
+            <span key={current} className={live ? "tm__date-tick" : undefined}>
+              {cur.getUTCDate()} de {MONTHS_LONG[cur.getUTCMonth()]} de {cur.getUTCFullYear()}
+            </span>
+          </h2>
+          {live ? (
+            <p>
+              {byDay && (phase === "loading" || phase === "playing") ? "A rotina passa sozinha até o próximo dia com novidade." : phase === "loading" ? "O país está andando…" : phase === "voting" ? "Dia de votação: sua vez na urna." : phase === "counting" ? "Dia de votação: a apuração está saindo." : phase === "deciding" ? (decision?.post ? "Chegou um post: responda, se quiser." : "O tempo parou: há uma decisão esperando você.") : phase === "paused" ? `Pausado. Faltam ${remaining} dia(s).` : `${shown} de ${requested} dia(s)`}
+            </p>
+          ) : (
+            <p>
+              {todayMarks.length > 0 && (
+                <>
+                  Hoje: <b>{todayMarks.join("; ")}</b> (começou).{" "}
+                </>
+              )}
+              {next && toNext !== null && toNext >= 1 ? (
+                <>
+                  Próximo marco: <b>{next.label}</b>, {toNext === 1 ? "amanhã" : `daqui a ${toNext} dias`}.{" "}
+                </>
+              ) : null}
+              {round?.turning ? (
+                <>A rodada terminou: o mundo está andando para todos. Energia: {Math.round(energy)}/100 (recupera 25 por dia).</>
+              ) : round ? (
+                <>
+                  Rodada até as <b>{brtHour(round.endsAt)}</b> de Brasília{nowMs !== null && !round.turning ? ` (faltam ${untilLabel(round.endsAt, nowMs)})` : ""}: dá para viver até <b>{longIso(round.capDate)}</b>
+                  {round.milestone ? `, véspera de um marco (${round.milestone})` : ""}. Na virada, o mundo anda para todos e os dias que você não viveu ficam para trás. Energia: {Math.round(energy)}/100 (recupera 25 por dia).
+                </>
+              ) : (
+                <>Energia: {Math.round(energy)}/100 (recupera 25 por dia). O mundo só anda quando você passa o tempo.</>
+              )}
+            </p>
+          )}
+        </div>
+
+        {!live && round?.turning ? (
+          <div className="tm__wait" role="status">
+            <span className="ui-spinner" aria-hidden="true" />
+            <span>
+              <b>A rodada virou.</b> O mundo está andando os dias de todos{round.untilDate > round.worldDate ? ` até ${longIso(round.untilDate)}` : ""}. A tela atualiza sozinha em instantes.
+            </span>
+          </div>
+        ) : !live && waiting ? (
+          <div className="tm__wait" role="note">
+            <Icon name="alert" size={18} />
+            <span>
+              <b>O tempo está parado.</b> Antes de seguir, responda: {waiting.title}.
+            </span>
+            <Button tone="gold" size="sm" onClick={() => setOpenWaiting(waiting)}>
+              Decidir agora
+            </Button>
+          </div>
+        ) : !live && round && left <= 0 ? (
+          <div className="tm__wait" role="note">
+            <Icon name="check" size={18} />
+            <span>
+              <b>Você viveu a rodada inteira.</b> Às {brtHour(round.endsAt)} o mundo anda para todos até {longIso(round.untilDate)} e começa uma nova rodada. Enquanto isso, dá para agir na carreira no seu dia.
+            </span>
+          </div>
+        ) : !live || byDay ? (
+          <div className="tm__opts">
+            <button type="button" className={`tm__opt tm__opt--main tm__day${live ? " is-busy" : ""}`} onClick={nextDay} aria-disabled={live || undefined}>
+              {live ? <span className="ui-spinner" aria-hidden="true" /> : <Icon name="play" size={22} />}
+              <span>
+                <b>{live ? "Passando o tempo…" : "Próximo dia"}</b>
+                <small>Dias sem novidade passam sozinhos</small>
+              </span>
+            </button>
+            {jumps.length > 0 && (
+              <div className="tm__jumps" role="group" aria-label="Pular mais tempo de uma vez">
+                <span>Pular</span>
+                {jumps.map((o) => (
+                  <button key={o.key} type="button" className="tm__jump" onClick={() => start(o.days)} disabled={live} title={o.title}>
+                    <b>{o.label}</b>
+                    <small>até {shortUntil(current, o.days)}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         ) : (
-          <p>
-            {todayMarks.length > 0 && (
-              <>
-                Hoje: <b>{todayMarks.join("; ")}</b> (começou).{" "}
-              </>
-            )}
-            {next && toNext !== null && toNext >= 1 ? (
-              <>
-                Próximo marco: <b>{next.label}</b>, {toNext === 1 ? "amanhã" : `daqui a ${toNext} dias`}.{" "}
-              </>
-            ) : null}
-            {round?.turning ? (
-              <>A rodada terminou: o mundo está andando para todos. Energia: {Math.round(energy)}/100 (recupera 25 por dia).</>
-            ) : round ? (
-              <>
-                Rodada até as <b>{brtHour(round.endsAt)}</b> de Brasília{nowMs !== null && !round.turning ? ` (faltam ${untilLabel(round.endsAt, nowMs)})` : ""}: dá para viver até <b>{longIso(round.capDate)}</b>
-                {round.milestone ? `, véspera de um marco (${round.milestone})` : ""}. Na virada, o mundo anda para todos e os dias que você não viveu ficam para trás. Energia: {Math.round(energy)}/100 (recupera 25 por dia).
-              </>
-            ) : (
-              <>Os dias passam um a um: dias tranquilos correm sozinhos e as decisões importantes param o relógio. Energia: {Math.round(energy)}/100 (recupera 25 por dia).</>
-            )}
+          <div className="tm__live">
+            <div className="tm__bar" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, (shown / Math.max(1, requested)) * 100)}%` }} />
+            </div>
+            <ol className="diary" ref={listRef} aria-label="Diário dos dias">
+              {diaryRows.map((d, i) => (
+                <DayRow key={`${d.date}-${i}`} d={d} />
+              ))}
+              {phase === "loading" && (
+                <li className="diary__day is-loading">
+                  <span className="ui-spinner" aria-hidden="true" /> <span>{shown ? "Seguindo para o próximo dia…" : "Acordando cedo…"}</span>
+                </li>
+              )}
+            </ol>
+            <div className="tm__controls">
+              {phase === "playing" || phase === "loading" ? (
+                <>
+                  <button type="button" className="tm__ctl" onClick={() => pause(true)} disabled={pauseAsked}>
+                    <Icon name="clock" size={14} /> {pauseAsked ? "Vai pausar…" : "Pausar"}
+                  </button>
+                  <button type="button" className="tm__ctl" onClick={() => setFast(true)} disabled={fast}>
+                    <Icon name="zap" size={14} /> {fast ? "Acelerado" : "Acelerar"}
+                  </button>
+                </>
+              ) : phase === "paused" ? (
+                <>
+                  <Button tone="gold" size="sm" icon="play" onClick={() => (pause(false), void proceed())}>
+                    Continuar ({remaining} dia{remaining === 1 ? "" : "s"})
+                  </Button>
+                  <button type="button" className="tm__ctl" onClick={finish}>
+                    Ver o resumo
+                  </button>
+                </>
+              ) : null}
+            </div>
+          </div>
+        )}
+
+        {/* "Próximo dia": o diário dos últimos dias, que continua de um clique para o outro */}
+        {byDay && diaryRows.length > 0 && (
+          <ol className="diary diary--days" ref={listRef} aria-label="Diário dos últimos dias" aria-live="polite">
+            {diaryRows.map((d, i) => (
+              <DayRow key={`${d.date}-${i}`} d={d} chips />
+            ))}
+          </ol>
+        )}
+
+        {round && (!live || byDay) && (
+          <p className="tm__round">
+            <Icon name="users" size={14} />
+            <span>
+              Mundo compartilhado: rodadas de 2 horas (viram nas horas pares de Brasília), {round.night ? "de 1 semana na madrugada" : "de até 2 meses de jogo de dia"}.{" "}
+              {round.others > 0 ? `${round.others === 1 ? "Outro jogador jogou" : `${round.others} outros jogadores jogaram`} aqui nos últimos 3 dias.` : "Você é o único jogador ativo aqui nos últimos 3 dias."}
+            </span>
           </p>
         )}
-      </div>
+      </section>
 
-      {!live && round?.turning ? (
-        <div className="tm__wait" role="status">
-          <span className="ui-spinner" aria-hidden="true" />
-          <span>
-            <b>A rodada virou.</b> O mundo está andando os dias de todos{round.untilDate > round.worldDate ? ` até ${longIso(round.untilDate)}` : ""}. A tela atualiza sozinha em instantes.
-          </span>
-        </div>
-      ) : !live && waiting ? (
-        <div className="tm__wait" role="note">
-          <Icon name="alert" size={18} />
-          <span>
-            <b>O tempo está parado.</b> Antes de seguir, responda: {waiting.title}.
-          </span>
-          <Button tone="gold" size="sm" onClick={() => setOpenWaiting(waiting)}>
-            Decidir agora
-          </Button>
-        </div>
-      ) : !live && round && left <= 0 ? (
-        <div className="tm__wait" role="note">
-          <Icon name="check" size={18} />
-          <span>
-            <b>Você viveu a rodada inteira.</b> Às {brtHour(round.endsAt)} o mundo anda para todos até {longIso(round.untilDate)} e começa uma nova rodada. Enquanto isso, dá para agir na carreira no seu dia.
-          </span>
-        </div>
-      ) : !live ? (
-        <div className="tm__opts" role="group" aria-label="Escolha quanto tempo passar">
-          {jumps.length > 0 && (
-            <div className="tm__steps">
-              {jumps.map((o) => (
-                <button key={o.days} type="button" className={`tm__opt${o.days === 7 && !round ? " tm__opt--main" : ""}`} onClick={() => start(o.days)}>
-                  <b>{o.label}</b>
-                  <span>até {short(addDays(date, o.days))}</span>
-                  <small>{o.hint}</small>
-                </button>
-              ))}
-            </div>
-          )}
-          {(toRoundEnd || toMarco !== null) && (
-            <div className="tm__wide">
-              {round && toRoundEnd && (
-                <button type="button" className="tm__opt tm__opt--main tm__opt--round" onClick={() => start(left)}>
-                  <b>Até o fim da rodada</b>
-                  <span>até {shortIso(round.capDate)}</span>
-                  <small>{left === 1 ? "o último dia que falta" : `os ${left} dias que faltam, com pausas`}</small>
-                </button>
-              )}
-              {next && toMarco !== null && (
-                <button type="button" className="tm__opt tm__opt--marco" onClick={() => start(toMarco)}>
-                  <b>Próximo marco</b>
-                  <span>até {short(addDays(date, toMarco))}</span>
-                  <small>{next.label}</small>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="tm__live">
-          <div className="tm__bar" aria-hidden="true">
-            <span style={{ width: `${Math.min(100, (shown / Math.max(1, requested)) * 100)}%` }} />
-          </div>
-          <ol className="diary" ref={listRef} aria-label="Diário dos dias">
-            {diary.slice(0, shown).map((d, i) => (
-              <DayRow key={`${d.date}-${i}`} d={d} />
-            ))}
-            {phase === "loading" && (
-              <li className="diary__day is-loading">
-                <span className="ui-spinner" aria-hidden="true" /> <span>{shown ? "Seguindo para o próximo dia…" : "Acordando cedo…"}</span>
-              </li>
-            )}
-          </ol>
-          <div className="tm__controls">
-            {phase === "playing" || phase === "loading" ? (
-              <>
-                <button type="button" className="tm__ctl" onClick={() => pause(true)} disabled={pauseAsked}>
-                  <Icon name="clock" size={14} /> {pauseAsked ? "Vai pausar…" : "Pausar"}
-                </button>
-                <button type="button" className="tm__ctl" onClick={() => setFast(true)} disabled={fast}>
-                  <Icon name="zap" size={14} /> {fast ? "Acelerado" : "Acelerar"}
-                </button>
-              </>
-            ) : phase === "paused" ? (
-              <>
-                <Button tone="gold" size="sm" icon="play" onClick={() => (pause(false), void proceed())}>
-                  Continuar ({remaining} dia{remaining === 1 ? "" : "s"})
-                </Button>
-                <button type="button" className="tm__ctl" onClick={finish}>
-                  Ver o resumo
-                </button>
-              </>
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {round && !live && (
-        <p className="tm__round">
-          <Icon name="users" size={14} />
-          <span>
-            Mundo compartilhado: rodadas de 2 horas (viram nas horas pares de Brasília), {round.night ? "de 1 semana na madrugada" : "de até 2 meses de jogo de dia"}.{" "}
-            {round.others > 0 ? `${round.others === 1 ? "Outro jogador jogou" : `${round.others} outros jogadores jogaram`} aqui nos últimos 3 dias.` : "Você é o único jogador ativo aqui nos últimos 3 dias."}
-          </span>
-        </p>
-      )}
-
+      {/* as janelas ficam fora do quadro do relógio: lá dentro, as letras seriam as claras do fundo escuro */}
       {decision && phase === "deciding" && (
         <EventModal
           key={decision.id}
           year={year}
           event={decision}
           today={current}
-          celebrate={false}
+          celebrate={byDay}
           onResolved={onDecided}
           onLater={() => {
+            const post = !!decision.post;
             setDecision(null);
+            // próximo dia: a resposta fica para depois (o sino e o quadro Acontecimentos guardam)
+            if (dayRef.current) return finish();
+            // fechar um post é deixar passar: o período segue
+            if (post) return void proceed();
             pause(true);
             setPhase("paused");
           }}
@@ -599,12 +662,12 @@ export function TimeMachine({ year, date, energy, next, pending = [], agenda = [
           </p>
         </div>
       )}
-    </section>
+    </>
   );
 }
 
-/** Uma linha do diário: a data, a rotina ou o acontecimento do dia, a manchete. */
-function DayRow({ d }: { d: DayDigest }) {
+/** Uma linha do diário: a data, a rotina ou o acontecimento do dia, os avisos, a manchete. */
+function DayRow({ d, chips = false }: { d: DayDigest; chips?: boolean }) {
   const stop = d.pending.some((p) => p.blocking);
   return (
     <li className={`diary__day${d.quiet ? " is-quiet" : ""}${stop ? " is-stop" : ""}`}>
@@ -618,15 +681,27 @@ function DayRow({ d }: { d: DayDigest }) {
               {e.title !== d.line && <b>{e.title}. </b>}
               {e.auto && e.choiceLabel ? `Sem resposta, valeu: "${e.choiceLabel}". ` : ""}
               {e.outcome}
+              {chips && e.deltas && e.deltas.length > 0 && <DeltaChips deltas={e.deltas} />}
             </span>
           </span>
         ))}
+        {/* o aviso que só repete o acontecimento do dia fica de fora */}
+        {d.events.length === 0 &&
+          d.notes?.map((n, i) => (
+            <span key={`n${i}`} className="diary__ev">
+              <Icon name="bell" size={12} />
+              <span>
+                {n.title !== d.line && <b>{n.title}. </b>}
+                {n.body}
+              </span>
+            </span>
+          ))}
         {d.pending.map((p) => (
-          <span key={p.id} className={`diary__pend diary__pend--${KIND[p.kind].tone}`}>
-            <Icon name={p.blocking ? "alert" : "star"} size={12} />
+          <span key={p.id} className={`diary__pend diary__pend--${kindOf(p).tone}`}>
+            <Icon name={p.blocking ? "alert" : kindOf(p).icon} size={12} />
             <span>
-              {KIND[p.kind].label}: {p.title}
-              {!p.blocking && <em> · responda quando quiser</em>}
+              {kindOf(p).label}: {p.title}
+              {!p.blocking && <em> · {p.post ? "responder é opcional" : "responda quando quiser"}</em>}
             </span>
           </span>
         ))}

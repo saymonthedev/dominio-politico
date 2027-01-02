@@ -27,7 +27,6 @@ const EVENT_LABEL: Record<string, string> = {
   AFFILIATION_REJECTED: "Filiação recusada",
   PARTY_JOINED: "Filiação",
   PARTY_LEFT: "Desfiliação",
-  TIME_ADVANCED: "Você passou o tempo",
 };
 
 const REQ_STATUS: Record<string, { label: string; tone: "ok" | "bad" | "warn" | "neutral" }> = {
@@ -39,8 +38,7 @@ const REQ_STATUS: Record<string, { label: string; tone: "ok" | "bad" | "warn" | 
 };
 
 function eventText(ev: WorldEventRow): string {
-  const payload = ev.payload as { message?: string; days?: number };
-  if (ev.type === "TIME_ADVANCED") return `Você passou o tempo: ${payload.days === 1 ? "1 dia" : `${payload.days ?? 0} dias`}`;
+  const payload = ev.payload as { message?: string };
   return String(payload.message ?? EVENT_LABEL[ev.type] ?? ev.type.toLowerCase().replaceAll("_", " "));
 }
 
@@ -52,7 +50,8 @@ export default async function Page({ params }: { params: Promise<{ ano: string }
     playerState(year),
     getParties(me.worldId),
     sb.from("affiliation_requests").select("*").eq("world_id", me.worldId).eq("person_id", me.person.id).order("created_on", { ascending: false }).limit(10),
-    sb.from("world_events").select("*").eq("world_id", me.worldId).contains("actors", [me.person.id]).order("tick", { ascending: false }).limit(15),
+    // passar o dia é um registro por clique: fica fora, para a trajetória mostrar o que a pessoa fez
+    sb.from("world_events").select("*").eq("world_id", me.worldId).contains("actors", [me.person.id]).neq("type", "TIME_ADVANCED").order("tick", { ascending: false }).limit(15),
     citiesFor(year),
   ]);
   const pm = partyMap(parties);

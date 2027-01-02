@@ -7,6 +7,12 @@ export const KIND: Record<StoryKind, { label: string; icon: string; tone: string
   INFO: { label: "Informativo", icon: "info", tone: "info", means: "só para você saber" },
 };
 
+/** Publicação de um político nas redes: dá para responder, e dá para deixar passar. */
+const POST = { label: "Rede social", icon: "megaphone", tone: "rede", means: "responder é opcional, e ignorar não custa nada" };
+
+/** Como mostrar um acontecimento: pelo tipo ou, se for um post, como post. */
+export const kindOf = (e: { kind: StoryKind; post?: unknown }) => (e.post ? POST : KIND[e.kind]);
+
 /** Explicação curta do que são os acontecimentos (para quem está começando). */
 export const STORY_INTRO =
   "Acontecimentos são a vida da sua carreira acontecendo: convites, crises, propostas, cobranças. Você escolhe como reagir, e cada escolha muda algo no personagem, às vezes só semanas depois.";
@@ -27,6 +33,7 @@ export const TAG: Record<StoryTag, { label: string; icon: string }> = {
   DINHEIRO: { label: "Dinheiro", icon: "coins" },
   CASA: { label: "Casa", icon: "home" },
   LAZER: { label: "Lazer", icon: "star" },
+  REDES: { label: "Redes sociais", icon: "megaphone" },
 };
 
 export const TONE_LABEL: Record<string, string> = {

@@ -38,12 +38,15 @@ export interface DayDigest {
   /** acontecimentos resolvidos no dia (informativos e prazos vencidos) */
   events: DayEvent[];
   /** acontecimentos novos que esperam resposta */
-  pending: Array<{ id: string; title: string; kind: StoryKind; blocking: boolean; tags: StoryTag[] }>;
+  pending: Array<{ id: string; title: string; kind: StoryKind; blocking: boolean; tags: StoryTag[]; /** é uma publicação nas redes: responder é opcional */ post?: boolean }>;
+  /** avisos que chegaram no dia (filiação aprovada, conquista, contas no vermelho…) */
+  notes?: Array<{ title: string; body: string; link: string | null }>;
   /** manchete do dia (do país ou da sua carreira) */
   headline: { title: string; category: string } | null;
   /** variação de caixa e de energia no dia */
   money: number;
   energy: number;
+  /** dia de rotina: sem acontecimento, sem decisão e sem aviso */
   quiet: boolean;
 }
 
@@ -53,9 +56,10 @@ export interface StepResult {
   days: DayDigest[];
   /**
    * por que parou antes do fim: decisão pendente, fim da carreira, limite de tempo de
-   * processamento ou fim da rodada (mundo compartilhado: o jogador viveu até onde dava)
+   * processamento, fim da rodada (mundo compartilhado: o jogador viveu até onde dava) ou um dia
+   * com novidade (quando o pedido é "até o primeiro dia com algo")
    */
-  stop: "decisao" | "fim" | "limite" | "rodada" | null;
+  stop: "decisao" | "fim" | "limite" | "rodada" | "novidade" | null;
   /** acontecimento novo que fez o relógio parar */
   stopOn?: string;
 }
@@ -115,6 +119,8 @@ export interface StepDaysOptions {
    * este dia (tick), o último da rodada.
    */
   personalCap?: number;
+  /** "Próximo dia": os dias de rotina passam sozinhos e o relógio para no primeiro com novidade */
+  untilEvent?: boolean;
 }
 
 /** Avança até `days` dias vivendo cada um; para em decisões que seguram o tempo. */
@@ -184,23 +190,28 @@ function* daySteps(state: WorldState, personId: string, opts: StepDaysOptions): 
           events.push({ id: e.id, def: e.def, title: e.title, outcome: e.outcome, kind: e.kind, tags: e.tags, deltas: e.deltas, auto: e.auto, who: e.who, choiceLabel: e.choiceLabel });
         }
         events.reverse();
-        const pending = (story?.pending ?? []).filter((e) => !seenPending.has(e.id)).map((e) => ({ id: e.id, title: e.title, kind: e.kind, blocking: e.blocking, tags: e.tags }));
+        const pending = (story?.pending ?? []).filter((e) => !seenPending.has(e.id)).map((e) => ({ id: e.id, title: e.title, kind: e.kind, blocking: e.blocking, tags: e.tags, ...(e.post ? { post: true } : {}) }));
         const news = ctx.changes
           .get("news_articles")
           .filter((n) => n.tick === state.world.tick && (n.visibility === "PUBLIC" || (p.user_id && n.user_id === p.user_id)))
           .sort((a, b) => Number(b.user_id === p.user_id) - Number(a.user_id === p.user_id) || b.importance - a.importance);
+        const notes = ctx.changes
+          .get("notifications")
+          .filter((n) => n.tick === state.world.tick && n.person_id === personId)
+          .map((n) => ({ title: n.title, body: n.body, link: n.link }));
         const c = new StoryCtx(ctx, p, st, ctx.rng("story-day", personId));
-        const highlight = pending[0]?.title ?? events.find((e) => e.kind !== "INFO" || !e.auto)?.title ?? events[0]?.title;
+        const highlight = pending[0]?.title ?? events.find((e) => e.kind !== "INFO" || !e.auto)?.title ?? events[0]?.title ?? notes[0]?.title;
         days.push({
           date,
           weekday: WEEKDAYS[weekday(date)],
           line: highlight ?? (p.status === "ACTIVE" ? routineLine(c) : "Fim da jornada."),
           events,
           pending,
+          ...(notes.length ? { notes } : {}),
           headline: news[0] ? { title: news[0].headline, category: news[0].category } : null,
           money: Math.round(st.money - money0),
           energy: Math.round(st.energy - energy0),
-          quiet: !events.length && !pending.length,
+          quiet: !events.length && !pending.length && !notes.length,
         });
       } finally {
         back?.();
@@ -220,6 +231,10 @@ function* daySteps(state: WorldState, personId: string, opts: StepDaysOptions): 
         stopOn = fresh.id;
         stop = i < opts.days - 1 ? "decisao" : null;
         if (stop) break;
+      }
+      if (opts.untilEvent && !days[days.length - 1].quiet) {
+        stop = "novidade";
+        break;
       }
       if (opts.budgetMs && now() - start > opts.budgetMs && i < opts.days - 1) {
         stop = "limite";
